@@ -1,0 +1,169 @@
+# Zukkobek: a personal AI agent
+
+A small personal assistant that answers in Uzbek, in a browser window or in the terminal. It keeps tasks, notes and reminders, counts the days until important dates, answers questions from your own documents, reads Uzbek news headlines, opens YouTube videos, does arithmetic and helps with studying. After asking for permission it can also open an app, look at the screen once or write to a Telegram contact.
+
+The agent loop is written by hand, without an agent framework, to show how agents work.
+
+## How it works
+
+1. **Thought:** the LLM reads the conversation and the list of tools, then decides what to do.
+2. **Action:** the LLM asks for a tool and stops. Our code runs the tool, not the LLM.
+3. **Result:** the result is added to the conversation, and the loop starts again.
+
+The loop ends when the LLM answers without asking for a tool. It also stops after 10 steps, or when the LLM stops for an unexpected reason. A failing tool does not crash the program: the error text goes back to the LLM.
+
+| File | Purpose |
+|---|---|
+| `agent.py` | The agent loop |
+| `llm.py` | One interface for Hugging Face, Claude, OpenRouter and Gemini |
+| `tools.py` | Tools; schemas are generated from the Python functions |
+| `storage.py` | Tasks and notes in SQLite |
+| `documents.py` | Reading and searching PDF, DOCX, TXT and MD files |
+| `news.py` | Headlines from public RSS feeds |
+| `youtube.py` | Finds a YouTube video and opens it in the browser |
+| `gemini_voice.py` | Reads answers aloud with Gemini Live, one voice for every language |
+| `voice.py` | Spare voices that run on your computer |
+| `my_voice.py` | Turns finished speech into your own voice |
+| `pronounce.py` | Splits an answer by language, so each part gets the right voice |
+| `computer.py` | A short list of allowed computer actions, no shell commands |
+| `telegram_bot.py` | Telegram bot that answers only its owner |
+| `telegram_account.py` | Writes to contacts from your own Telegram account |
+| `history.py` | Saves the conversation and shortens it for the LLM |
+| `backup.py` | Daily backup and restore |
+| `settings.py`, `autostart.py` | Voice and style settings; start with Windows |
+| `web.py`, `web/` | Browser window, only on this computer |
+| `main.py` | Chat in the terminal |
+| `prompts/system.md` | The agent's behaviour |
+| `tests/` | Tests with a fake LLM, no internet or key needed |
+| `evals/` | 16 questions for a real LLM |
+
+## Tools
+
+- **Tasks and time:** `get_current_time`, `days_until`, `add_task`, `update_task`, `list_tasks`, `complete_task`, `delete_task`, `daily_summary`, `add_reminder`, `list_reminders`
+- **Memory:** `save_note`, `search_notes`, `delete_notes`, `learn_correction`, `search_documents`
+- **Information:** `get_news`, `open_video`, `calculate`
+- **Computer (Windows):** `open_app`, `open_site`, `change_volume`, `toggle_media`, `take_screenshot`, `look_at_screen`
+- **Telegram:** `send_telegram`
+
+Safety:
+
+- Deleting, opening an app or site, screenshots, looking at the screen, sending a Telegram message and saving a permanent rule run only after the user confirms. The program asks, not the LLM. The Telegram bot cannot run them at all.
+- `open_app` and `open_site` accept only the apps and sites listed in `computer.py`.
+- `calculate` does not use `eval` or `exec`. It accepts only numbers and arithmetic operators.
+
+## Setup
+
+Windows PowerShell, tested with Python 3.14:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Fill in `.env`:
+
+| Name | Value |
+|---|---|
+| `LLM_PROVIDER` | `huggingface` (default), `claude`, `openrouter` or `gemini` |
+| `LLM_MODEL` | for example `deepseek-ai/DeepSeek-V4.1-Flash` (Hugging Face), `claude-opus-5-6` (Claude) or `google/gemma-4-31b-it:free, nvidia/nemotron-3.5-super-vl:free` (OpenRouter; the models after the first comma are used when the first one is busy) |
+| `HF_TOKEN` | needed for Hugging Face |
+| `ANTHROPIC_API_KEY` | needed for Claude |
+| `OPENROUTER_API_KEY` | needed for OpenRouter |
+| `GEMINI_API_KEY` | needed for Gemini (for example model `gemini-3.5-flash-lite`) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_OWNER_ID` | optional: a bot token from BotFather and your own numeric Telegram ID. The bot answers only this ID |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | optional, see the Telegram section below |
+| `IMPORTANT_DATES` | optional, copied into the database once; later add and remove dates on the Settings page. For example `2030-05-20 First event; 2030-06-15 Second event` |
+
+Hugging Face and Claude are paid. OpenRouter has paid models and free ones with a daily request limit. Gemini has a free tier too; Google may use free-tier conversations to improve its products. The model must support tool calling.
+
+The owner's name, Azizbek, is written in `prompts/system.md` and in a few messages in the code. Search for it and put your own name there.
+
+To save requests, the current time and open tasks are sent with every question, and a short, single-purpose question ends right after its tool if the result is already a complete answer (`ready=True` in `tools.py`). Everything else goes through the full loop.
+
+## Run
+
+Browser window:
+
+```powershell
+.venv\Scripts\python web.py
+```
+
+Terminal:
+
+```powershell
+.venv\Scripts\python main.py
+```
+
+In the terminal, add `--debug` to see every action (`Amal`) and its result (`Natija`).
+
+```powershell
+.venv\Scripts\python -m pytest
+```
+
+```powershell
+.venv\Scripts\python evals\run_evals.py
+```
+
+## Limits
+
+- Reminders appear only while the program is open.
+- Looking at the screen works with Hugging Face, OpenRouter and Gemini models that understand images, not with `LLM_PROVIDER=claude` yet.
+- Two interface tests need Node.js and are skipped without it.
+- The avatar photo is stored in `data/`, so it never reaches the repository. Change it on the Settings page. Without a photo, a robot face is shown.
+- Live voice chat sends what it hears without a check, so say it again if a word was misheard.
+- Voice input uses the browser's own speech recognition. It depends on the browser, and the recording may be sent to the browser maker's servers.
+- With `GEMINI_API_KEY` in `.env`, answers are read aloud by Gemini Live in one voice for every language, so their text goes to Google. This model is a preview and may change.
+- Without that key, or if Gemini does not respond, two models on your computer read the answers and the text is not sent anywhere: [Gapiring v2](https://huggingface.co/islomov/gapi-uz-gapiring-v2) for Uzbek and [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) for English, Russian, German and other languages. They are downloaded once, about 500 MB in total, and use up to about 700 MB of memory. Clear the checkbox under the avatar to turn speech off.
+- On the Sozlamalar page you can read a short text aloud, and the agent then speaks every language in a voice close to yours. It uses [kNN-VC](https://github.com/bshall/knn-vc) (MIT) in an [ONNX copy](https://huggingface.co/OpenVoiceOS-Model-Exports/knn-vc) of about 470 MB: finished speech is rebuilt from pieces of your recording. Those pieces are stored in `data/voice.npz`, which git ignores. Your voice can be rebuilt from that file, so do not share it. Record only your own voice.
+- If a word sounds wrong, tell the agent how it is read, or add it to `prompts/talaffuz.txt`.
+- When you correct the agent's wording or pronunciation in chat, it saves the correction in `data/` and sees it with every later question. The Xotira page lists corrections and lets you remove them.
+- Scanned PDFs without text cannot be searched.
+
+## Privacy
+
+Tasks, notes, reminders, documents and the profile are stored only in `data/` on your computer, and keys only in `.env`. Git ignores both. The conversation and tool results, including tasks, notes and matching parts of documents, are sent to the LLM service you choose.
+
+## Credits
+
+The idea of combining chat, calendar, documents and news in one window comes from [A01](https://github.com/xamidjonovk/A01) by Komiljon Xamidjonov. No A01 code or artwork is used here.
+
+Uzbek voice: Gapiring by [Gapi](https://gapi.uz), an adaptation of [Kyutai Pocket TTS](https://huggingface.co/kyutai/pocket-tts), CC BY 4.0. Other languages: Supertonic 3 by Supertone, OpenRAIL-M licence.
+
+The list of English words in `prompts/inglizcha.txt` comes from the [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) (license text in the file). The words were selected with [wordfreq](https://github.com/rspeer/wordfreq) data (CC BY-SA 4.0).
+
+## License
+
+The code is under the [MIT License](LICENSE). The voice models and the word list in `prompts/inglizcha.txt` keep their own licenses, listed under Credits.
+
+---
+
+## O'zbekcha
+
+Zukkobek shaxsiy AI agent, brauzer oynasida yoki terminalda ishlaydi. U vazifa va eslatmalarni yuritadi, muhim sanagacha necha kun qolganini aytadi, konspektingizdan javob topadi, yangiliklarni ko'rsatadi, hisoblaydi va o'qishga yordam beradi.
+
+1. Yuqoridagi **Setup** buyruqlarini bajaring.
+2. `.env` faylini to'ldiring.
+3. Brauzer oynasi uchun `.venv\Scripts\python web.py`, terminal uchun `.venv\Scripts\python main.py` ni ishga tushiring.
+
+Vazifa, eslatma, hujjat va profil kompyuteringizdagi `data/` papkasida turadi va GitHub'ga yuklanmaydi. Lekin suhbat va tool natijalari siz tanlagan LLM xizmatiga yuboriladi.
+
+## Telegram akkauntdan xabar yozish (ixtiyoriy)
+
+Zukkobek kontaktlaringizga o'z akkauntingizdan yozadi. Har safar kimga va qanday matn ketishini ko'rsatib, ruxsat so'raydi.
+
+1. https://my.telegram.org saytida **API development tools** bo'limidan `api_id` va `api_hash` oling.
+2. Ularni `.env` ga yozing: `TELEGRAM_API_ID` va `TELEGRAM_API_HASH`.
+3. Terminalda bir marta `python telegram_account.py` ni ishga tushirib, akkauntingizga kiring.
+
+Kirish belgisi `data/telegram_session.txt` da turadi. U akkauntingizga to'liq yo'l ochadi, hech kimga bermang. Chiqish: `python telegram_account.py --chiqish`.
+
+## Ekranga qarash
+
+"Ekranimga qara" desangiz, ruxsatdan keyin bitta surat olinib, AI xizmatiga (masalan, Gemini) yuboriladi. Surat kompyuterda saqlanmaydi. Model rasmni tushunadigan bo'lishi kerak.
+
+## Suhbat, zaxira nusxa va avtomatik ishga tushish
+
+- **Suhbat** `data/agent.db` da saqlanadi va agent qayta ochilganda davom etadi. LLM'ga faqat oxirgi 10 ta savol-javob yuboriladi. "Yangi suhbat" tugmasi (Telegram'da `/yangi`) uni o'chiradi.
+- **Zaxira nusxa** har kuni `data/zaxira/` ga olinadi, oxirgi 7 tasi saqlanadi. Ro'yxat: `python backup.py`. Tiklash (avval agentni yoping): `python backup.py 2030-01-31`.
+- **Avtomatik ishga tushish** Sozlamalar sahifasida yoqiladi (faqat Windows).

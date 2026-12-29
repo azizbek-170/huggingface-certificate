@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="{{TOKEN}}">
+<title>Zukkobek</title>
+<link rel="icon" href="/avatar">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<svg hidden>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></symbol>
+  <symbol id="i-tasks" viewBox="0 0 24 24"><path d="m4 6 1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M12 6h8M12 12h8M12 18h8"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v5M16 3v5"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 24 24"><path d="M12 6C10 4.500 7 4 4 4.500V19c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V4.500C17 4 14 4.500 12 6zM12 6v14"/></symbol>
+  <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2h-1M7 9h7M7 12h7M7 15h4"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+</svg>
+
+<nav class="nav" aria-label="Asosiy menyu">
+  <a class="brand" href="#bosh"><img src="/avatar" alt="" width="38" height="38"><span>Zukkobek</span></a>
+  <a href="#bosh"><svg><use href="#i-home"/></svg><span>Bosh sahifa</span></a>
+  <a href="#vazifalar"><svg><use href="#i-tasks"/></svg><span>Vazifalar</span><b id="task-count" class="count"></b></a>
+  <a href="#kalendar"><svg><use href="#i-calendar"/></svg><span>Kalendar</span></a>
+  <a href="#xotira"><svg><use href="#i-memory"/></svg><span>Xotira</span></a>
+  <a href="#yangiliklar"><svg><use href="#i-news"/></svg><span>Yangiliklar</span></a>
+  <a href="#sozlamalar"><svg><use href="#i-settings"/></svg><span>Sozlamalar</span></a>
+</nav>
+
+<div class="view">
+  <header class="top">
+    <h1 id="title">Bosh sahifa</h1>
+    <p id="now"></p>
+  </header>
+  <div id="alerts" aria-live="assertive"></div>
+
+  <main>
+    <section class="page home" data-page="bosh" data-title="Bosh sahifa">
+      <div class="stage">
+        <!-- Rasmning o'zi o'zgarmaydi: holatni ramka rangi va to'lqin ko'rsatadi. -->
+        <div id="avatar" class="avatar" data-mood="idle">
+          <img src="/avatar" alt="Zukkobek">
+          <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <p id="mood" class="mood" role="status">Savolingizni kutyapman</p>
+        <button type="button" id="live" class="main" aria-pressed="false">Ovozli suhbatni boshlash</button>
+        <label class="check"><input type="checkbox" id="speak"> Javobni ovoz chiqarib o'qish</label>
+      </div>
+
+      <div class="chat">
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <form id="chat-form" class="composer">
+          <textarea id="text" rows="1" aria-label="Savol" placeholder="Savol yozing yoki vazifa bering"></textarea>
+          <button type="button" id="mic" class="quiet" aria-pressed="false">Gapirish</button>
+          <button id="send" class="main">Yuborish</button>
+        </form>
+        <button type="button" id="restart" class="link">Yangi suhbat</button>
+      </div>
+
+      <aside class="today" aria-label="Bugun">
+        <div id="dates"></div>
+        <h2>Bugungi vazifalar</h2>
+        <ul id="today-tasks" class="tasks"></ul>
+        <h2>Yaqin eslatmalar</h2>
+        <ul id="today-reminders" class="plain"></ul>
+      </aside>
+    </section>
+
+    <section class="page narrow" data-page="vazifalar" data-title="Vazifalar" hidden>
+      <form id="task-form" class="line-form">
+        <input name="text" aria-label="Yangi vazifa" placeholder="Yangi vazifa" maxlength="2000" required>
+        <input name="due" type="date" aria-label="Muddat, ixtiyoriy">
+        <select name="repeat" aria-label="Takrorlash">
+          <option value="">Takrorlanmaydi</option>
+          <option value="kunlik">Har kuni</option>
+          <option value="haftalik">Har hafta</option>
+        </select>
+        <label class="check"><input name="important" type="checkbox"> Muhim</label>
+        <button class="main">Qo'shish</button>
+      </form>
+      <p class="hint">Takrorlanuvchi vazifaga muddat kerak. Bajarganingizda u o'chmaydi, keyingi kunga yoki haftaga o'tadi.</p>
+      <div class="filters" role="group" aria-label="Filtr">
+        <button type="button" class="quiet" data-task-filter="hammasi" aria-pressed="true">Hammasi</button>
+        <button type="button" class="quiet" data-task-filter="muhim" aria-pressed="false">Muhim</button>
+        <button type="button" class="quiet" data-task-filter="muddati_otgan" aria-pressed="false">Muddati o'tgan</button>
+      </div>
+      <h2>Bajarilishi kerak</h2>
+      <ul id="tasks" class="tasks"></ul>
+      <h2>Bajarilgan</h2>
+      <ul id="done-tasks" class="tasks"></ul>
+    </section>
+
+    <section class="page split" data-page="kalendar" data-title="Kalendar" hidden>
+      <div>
+        <div class="month">
+          <button type="button" id="prev" class="quiet" aria-label="Oldingi oy">‹</button>
+          <h2 id="month"></h2>
+          <button type="button" id="next" class="quiet" aria-label="Keyingi oy">›</button>
+        </div>
+        <div id="days" class="days"></div>
+      </div>
+      <div>
+        <h2 id="day-title"></h2>
+        <ul id="day-list" class="plain"></ul>
+        <form id="reminder-form" class="stack">
+          <h3>Shu kunga eslatma</h3>
+          <input name="text" aria-label="Nimani eslatay" placeholder="Nimani eslatay?" maxlength="2000" required>
+          <input name="time" type="time" aria-label="Soat" required>
+          <button class="main">Eslatma qo'yish</button>
+          <p class="hint">Eslatma chiqishi uchun shu oyna ochiq turishi kerak.</p>
+        </form>
+      </div>
+    </section>
+
+    <section class="page split" data-page="xotira" data-title="Xotira" hidden>
+      <div>
+        <h2>Hujjatlar</h2>
+        <p class="hint">Konspekt yoki kitob yuklang, keyin u haqida savol bering. PDF, DOCX, TXT va MD, 10 MB gacha.</p>
+        <label class="upload">Hujjat yuklash<input type="file" id="file" accept=".pdf,.docx,.txt,.md"></label>
+        <ul id="documents" class="plain"></ul>
+      </div>
+      <div>
+        <h2>Eslatmalar</h2>
+        <p class="hint">Suhbatda "yozib qo'y" desangiz, shu yerda saqlanadi.</p>
+        <ul id="notes" class="plain"></ul>
+        <h2>Tuzatilgan xatolar</h2>
+        <p class="hint">Zukkobek xato gapirsa, suhbatda to'g'risini ayting. U shu yerda eslab qoladi.</p>
+        <ul id="corrections" class="plain"></ul>
+      </div>
+    </section>
+
+    <section class="page narrow" data-page="yangiliklar" data-title="Yangiliklar" hidden>
+      <ul id="articles" class="plain news"></ul>
+    </section>
+
+    <section class="page wide" data-page="sozlamalar" data-title="Sozlamalar" hidden>
+      <div class="cards">
+        <article class="card">
+          <h2>Ulanishlar</h2>
+          <ul id="connections" class="status-list"></ul>
+          <p class="hint">Kalitlar bu yerda ko'rinmaydi. Ular faqat .env faylida turadi.</p>
+        </article>
+
+        <article class="card">
+          <h2>Siz haqingizda</h2>
+          <p class="hint">Zukkobek har bir javobda shuni hisobga oladi. Parol va hujjat raqamlarini yozmang.</p>
+          <form id="profile-form" class="stack">
+            <textarea name="text" rows="7" maxlength="4000" aria-label="O'zingiz haqingizda" placeholder="Nimani o'rganyapman:&#10;Maqsadim:&#10;Kuniga ajratadigan vaqtim:&#10;Javob uslubi: qisqa, qadamma-qadam"></textarea>
+            <button class="main">Saqlash</button>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Ovoz va muomala</h2>
+          <form id="settings-form" class="stack">
+            <label class="field">Gemini ovozi
+              <select name="voice" aria-label="Gemini ovozi"></select>
+            </label>
+            <label class="field">Muomala uslubi
+              <textarea name="style" rows="3" maxlength="300" aria-label="Muomala uslubi" placeholder="Masalan: samimiy, qisqa, sizsiz murojaat qilsin"></textarea>
+            </label>
+            <button class="main">Saqlash</button>
+            <p class="hint">Yangi uslub keyingi javobdan boshlab ishlaydi.</p>
+          </form>
+        </article>
+
+        <article class="card">
+          <h2>Zukkobekning ovozi</h2>
+          <p id="voice-state"></p>
+          <p class="hint">Jim xonada tugmani bosing, matnni o'qing va "To'xtatish"ni bosing. Taxminan 40 soniya.</p>
+          <blockquote id="voice-text">Assalomu alaykum! Bu mening ovozim, endi yordamchim ham shu ovozda gapiradi. Bugun havo yaxshi, ko'chada bolalar o'ynab yuribdi. Men har kuni yangi narsa o'rganaman: kitob o'qiyman, dars qilaman va do'stlarim bilan gaplashaman. Kechqurun choy ichib, biroz dam olaman, keyin yana ishga kirishaman. Yomg'ir yog'sa, shoshilmay uyga qaytaman va jahon yangiliklarini o'qiyman. Chet tillarini o'rganish menga juda qiziq: inglizcha, ruscha, nemischa, fransuzcha va koreyscha. Sizga qanday yordam bera olaman? Juda zo'r, unda boshladik!</blockquote>
+          <div class="voice-buttons">
+            <button type="button" class="main" id="record" aria-pressed="false">Ovozimni yozish</button>
+            <button type="button" class="quiet" id="voice-test" hidden>Eshitib ko'rish</button>
+            <button type="button" class="quiet" id="voice-original" hidden>Asl ovozim</button>
+            <button type="button" class="link" id="voice-delete" hidden>Ovozimni o'chirish</button>
+          </div>
+          <p class="hint">Ovozingiz shu kompyuterdagi data/voice.npz faylida saqlanadi va hech qayerga yuborilmaydi.</p>
+        </article>
+
+        <article class="card">
+          <h2>Avatar</h2>
+          <div class="avatar-row">
+            <img src="/avatar" alt="Hozirgi avatar" width="84" height="84">
+            <div>
+              <label class="upload">Rasmni almashtirish<input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp"></label>
+              <p class="hint">Rasm faqat shu kompyuterda saqlanadi.</p>
+              <button type="button" class="quiet" id="avatar-reset">Robot yuzini qo'yish</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>Ko'rinish</h2>
+          <div class="voice-buttons" role="group" aria-label="Ko'rinish">
+            <button type="button" class="quiet" data-theme-choice="dark" aria-pressed="true">Tun rejimi</button>
+            <button type="button" class="quiet" data-theme-choice="light" aria-pressed="false">Kun rejimi</button>
+          </div>
+          <h2>Til modeli</h2>
+          <p id="model"></p>
+          <p class="hint">Uni .env faylidagi LLM_MODEL qatorida almashtirasiz.</p>
+        </article>
+
+        <article class="card">
+          <h2>Ishga tushish va zaxira</h2>
+          <label class="check"><input type="checkbox" id="autostart"> Kompyuter yonganda Zukkobek ochilsin</label>
+          <p class="hint">Pastda kichik terminal oynasi ham turadi. Uni yopsangiz, Zukkobek to'xtaydi.</p>
+          <p id="backup"></p>
+          <p class="hint">Vazifa, eslatma va hujjatlar har kuni nusxalanadi, oxirgi 7 nusxa saqlanadi. Suhbat nusxaga kirmaydi.</p>
+        </article>
+
+        <article class="card">
+          <h2>Muhim sanalar</h2>
+          <ul id="date-list" class="plain"></ul>
+          <form id="date-form" class="stack">
+            <input name="name" aria-label="Voqea nomi" placeholder="Voqea nomi, masalan Python imtihoni" maxlength="100" required>
+            <input name="date" type="date" aria-label="Sana" required>
+            <button class="main">Sana qo'shish</button>
+          </form>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dialog">
+  <p id="dialog-text"></p>
+  <div class="row"><button type="button" id="no" class="quiet">Yo'q</button><button type="button" id="yes" class="danger">Ha, o'chirilsin</button></div>
+</dialog>
+
+<script src="/app.js"></script>
+</body>
+</html>

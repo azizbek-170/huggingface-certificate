@@ -1,0 +1,35 @@
+# LLM kutubxonalari
+huggingface_hub==2.8.0
+anthropic==2.25.0
+# Internet so'rovlari: yangiliklar, YouTube, Telegram bot
+httpx2==2.18.2
+
+# Tool sxemasi va qiymatlarni tekshirish
+pydantic==2.14.4
+
+# PDF fayldan matn olish
+pypdf==7.4.2
+
+# Ovoz: o'zbekcha va boshqa tillar, shu kompyuterda ishlaydi
+gapiring==0.2.1
+# gapiring tokenizers 1.0 bilan ishlamaydi
+tokenizers==0.23.3
+supertonic==1.3.1
+# Gemini ovozi: hamma tilni bitta ovoz o'qiydi
+websockets==17.4
+
+# O'z Telegram akkauntidan xabar yozish (telegram_account.py)
+telethon==1.46.0
+
+# .env faylini o'qish
+python-dotenv==1.2.4
+
+# Windows'da vaqt mintaqalari uchun
+tzdata==2026.6
+
+# Testlar
+pytest==9.2.0
+
+# Foydalanuvchining o'z ovozi (my_voice.py)
+numpy==2.5.5
+onnxruntime==1.32.0

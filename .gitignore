@@ -1,0 +1,15 @@
+# Kalitlar
+.env
+.env.*
+!.env.example
+
+# Shaxsiy ma'lumotlar (vazifa va eslatmalar)
+data/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# PyCharm sozlamalari
+.idea/
