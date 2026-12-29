@@ -143,9 +143,6 @@ I completed Unit 1 of the [Hugging Face Agents Course](https://huggingface.co/le
 - How an LLM decides which tool to use
 - How tools let an agent act, not just write text
 
-### Next step
-Building and running my first agent with smolagents.
-
 ## License
 
 The code is under the [MIT License](LICENSE). The voice models and the word list in `prompts/inglizcha.txt` keep their own licenses, listed under Credits.
