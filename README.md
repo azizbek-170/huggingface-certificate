@@ -132,6 +132,20 @@ Uzbek voice: Gapiring by [Gapi](https://gapi.uz), an adaptation of [Kyutai Pocke
 
 The list of English words in `prompts/inglizcha.txt` comes from the [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) (license text in the file). The words were selected with [wordfreq](https://github.com/rspeer/wordfreq) data (CC BY-SA 4.0).
 
+## 🎓 Fundamentals of Agents – Hugging Face
+
+I completed Unit 1 of the [Hugging Face Agents Course](https://huggingface.co/learn/agents-course) and passed the final quiz with 90%.
+
+![Certificate](https://huggingface.co/datasets/agents-course/certificates/resolve/main/certificates/azizbek-170/2026-12-24.png)
+
+### What the unit covers
+- How an agent works: Thought → Action → Observation
+- How an LLM decides which tool to use
+- How tools let an agent act, not just write text
+
+### Next step
+Building and running my first agent with smolagents.
+
 ## License
 
 The code is under the [MIT License](LICENSE). The voice models and the word list in `prompts/inglizcha.txt` keep their own licenses, listed under Credits.
