@@ -7,11 +7,11 @@ import wave
 import numpy as np
 import pytest
 
-import my_voice
-import voice
+from voice import local as voice
+from voice import my_voice
 import web
 from fake_llm import FakeLLM
-from my_voice import RATE, RecordingError, read_recording, resample
+from voice.my_voice import RATE, RecordingError, read_recording, resample
 
 OLD = my_voice.Voice(np.ones((5, my_voice.FEATURES), "float32"), 120.0)
 

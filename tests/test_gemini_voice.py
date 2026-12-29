@@ -6,10 +6,10 @@ import threading
 
 import pytest
 
-import gemini_voice
+from voice import gemini as gemini_voice
 import web
 from fake_llm import FakeLLM
-from pronounce import speech_text
+from voice.pronounce import speech_text
 from test_web import Client
 
 ANSWER = """Inglizcha "I know my neighbours"

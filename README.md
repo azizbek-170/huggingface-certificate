@@ -21,10 +21,10 @@ The loop ends when the LLM answers without asking for a tool. It also stops afte
 | `documents.py` | Reading and searching PDF, DOCX, TXT and MD files |
 | `news.py` | Headlines from public RSS feeds |
 | `youtube.py` | Finds a YouTube video and opens it in the browser |
-| `gemini_voice.py` | Reads answers aloud with Gemini Live, one voice for every language |
-| `voice.py` | Spare voices that run on your computer |
-| `my_voice.py` | Turns finished speech into your own voice |
-| `pronounce.py` | Splits an answer by language, so each part gets the right voice |
+| `voice/gemini.py` | Reads answers aloud with Gemini Live, one voice for every language |
+| `voice/local.py` | Spare voices that run on your computer |
+| `voice/my_voice.py` | Turns finished speech into your own voice |
+| `voice/pronounce.py` | Splits an answer by language, so each part gets the right voice |
 | `computer.py` | A short list of allowed computer actions, no shell commands |
 | `telegram_bot.py` | Telegram bot that answers only its owner |
 | `telegram_account.py` | Writes to contacts from your own Telegram account |

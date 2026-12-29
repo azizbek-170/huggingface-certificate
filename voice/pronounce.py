@@ -11,7 +11,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-FOLDER = Path(__file__).resolve().parent / "prompts"
+FOLDER = Path(__file__).resolve().parent.parent / "prompts"
 MAX_TEXT = 1500  # juda uzun javobning faqat boshi o'qiladi
 MAX_PIECE = 150  # o'zbekcha ovoz qisqa bo'laklarni yaxshi o'qiydi
 MONTHS = (

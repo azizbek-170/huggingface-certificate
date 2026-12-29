@@ -27,12 +27,10 @@ from dotenv import dotenv_values
 
 import autostart
 import backup
-import my_voice
 import news
 from agent import Agent
 from history import dump_turn, load_chat, split_turns
 from documents import MAX_FILE_SIZE, DocumentError, read_document
-from gemini_voice import GeminiVoiceError, read_aloud
 from settings import VOICES, SettingsError, load_settings, save_settings, style_prompt
 from llm import LLM, LLMError, LLMReply, Message, ToolResults, create_llm
 from main import (
@@ -42,12 +40,14 @@ from main import (
     load_profile,
     parse_important_dates,
 )
-from pronounce import speech_text, split_languages
 from storage import Storage
 from tools import ToolError, build_tools, check_iso_date, current_context, deny, now, run_tool, today
 from telegram_account import TelegramAccount
 from telegram_bot import TelegramBot, send_due_reminders
-from voice import VoiceError, make_speech, original_speech, warm_up
+from voice import my_voice
+from voice.gemini import GeminiVoiceError, read_aloud
+from voice.local import VoiceError, make_speech, original_speech, warm_up
+from voice.pronounce import speech_text, split_languages
 
 WEB = ROOT / "web"
 PORT = 8020

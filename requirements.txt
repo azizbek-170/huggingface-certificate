@@ -30,6 +30,6 @@ tzdata==2026.6
 # Testlar
 pytest==9.2.0
 
-# Foydalanuvchining o'z ovozi (my_voice.py)
+# Foydalanuvchining o'z ovozi (voice/my_voice.py)
 numpy==2.5.5
 onnxruntime==1.32.0

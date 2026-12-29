@@ -7,11 +7,11 @@ import wave
 import numpy as np
 import pytest
 
-import pronounce
-import voice
+from voice import local as voice
+from voice import pronounce
 import web
 from fake_llm import FakeLLM
-from pronounce import split_languages
+from voice.pronounce import split_languages
 
 
 class FakeModel:

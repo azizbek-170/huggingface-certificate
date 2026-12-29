@@ -20,7 +20,7 @@ os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 import numpy as np
 
-import my_voice
+from voice import my_voice
 
 THREADS = 2
 LOUDNESS = 0.09  # ikki modelning ovozi bir xil balandlikda chiqsin

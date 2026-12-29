@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-import gemini_voice
+from voice import gemini as gemini_voice
 import settings
 from telegram_account import TelegramAccount
 from web import App
