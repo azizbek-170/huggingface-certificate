@@ -11,11 +11,12 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600&family=Unbounded:wght@500;700&display=swap">
 <style>
 :root {
-  --night: #0f1736; --deep: #0a1029; --panel: #182248; --line: #33417a;
+  --deep: #070b1c; --panel: #182248; --line: #33417a;
   --ivory: #f3eee3; --soft: #b3bbd8; --amber: #f3a92f; --turquoise: #3cc7b8; --ink: #0f1736;
   --display: "Unbounded", "Bahnschrift", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { scroll-behavior: smooth; scroll-padding-top: 88px; }
 body { margin: 0; background: var(--deep); color: var(--ivory); font: 18px/1.6 "Golos Text", "Segoe UI", system-ui, sans-serif; }
 a { color: inherit; }
@@ -24,7 +25,7 @@ h1, h2, h3 { font-family: var(--display); line-height: 1.15; margin: 0; text-wra
 .wrap { width: min(1200px, 100% - 48px); margin-inline: auto; }
 
 header { position: sticky; top: 0; z-index: 2; background: var(--deep); border-bottom: 1px solid var(--line); }
-header .wrap { display: flex; align-items: center; gap: 32px; min-height: 72px; }
+header .wrap { display: flex; align-items: center; gap: 24px; min-height: 72px; }
 .brand { font: 700 20px var(--display); text-decoration: none; display: flex; align-items: center; gap: 12px; }
 .brand img { width: 40px; height: 40px; }
 nav { display: flex; gap: 28px; margin-left: auto; }
@@ -34,20 +35,26 @@ nav a:hover { color: var(--ivory); }
 .langs button { min-width: 44px; min-height: 40px; border: 0; border-radius: 7px; background: none; color: var(--ivory); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .langs button[aria-pressed="true"] { background: var(--amber); color: var(--ink); }
 
-.hero { background: var(--night); overflow: hidden; }
-.hero .wrap { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: end; min-height: min(780px, 100vh - 73px); }
-.pitch { align-self: center; padding: 56px 0; }
-h1 { font-size: clamp(34px, 4.6vw, 62px); font-weight: 700; }
-.pitch p { max-width: 32em; font-size: 20px; color: var(--soft); margin: 24px 0 32px; }
-.actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
-.button { display: inline-block; padding: 15px 26px; border-radius: 12px; background: var(--amber); color: var(--ink); font-weight: 600; text-decoration: none; }
+.hero { position: relative; overflow: hidden; background: radial-gradient(circle at 72% 45%, #16245c, #0a1029 55%, #070b1c); }
+.hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Yozuv ostidagi soya: robot va halqa ustida ham matn aniq o'qiladi */
+.hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #070b1c 8%, #070b1ccc 34%, transparent 58%); pointer-events: none; }
+.hero .wrap { position: relative; z-index: 1; min-height: max(600px, 100vh - 73px); min-height: max(600px, 100svh - 73px); display: flex; align-items: center; pointer-events: none; }
+.pitch { width: min(690px, 54vw); padding: 56px 0; pointer-events: auto; }
+h1 { max-width: 640px; font-size: clamp(36px, 4.4vw, 62px); font-weight: 700; }
+.pitch p { max-width: 28em; font-size: 20px; color: var(--soft); margin: 24px 0 32px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.button { display: inline-flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 18px; border-radius: 12px; background: var(--amber); color: var(--ink); font-weight: 600; text-decoration: none; }
 .button:hover { background: #ffbd4f; }
-.quiet { padding: 15px 8px; color: var(--soft); }
-.note { font-size: 16px !important; margin: 18px 0 0 !important; }
-/* Ravoq: Zukkobek oynasidagi rasm ramkasi bilan bir xil shakl */
-.arch { justify-self: center; width: min(480px, 100%); margin-top: 48px; border: 4px solid var(--amber); border-bottom: 0; border-radius: 999px 999px 0 0; padding: 10px 10px 0; }
-.arch svg { display: block; width: 100%; border-radius: 999px 999px 0 0; background: radial-gradient(circle at 50% 42%, #35529c, #1b2a5c 62%, #111a3d); }
-#eyes { transition: transform .15s ease-out; }
+.button svg { width: 18px; height: 18px; fill: currentColor; }
+.button.dark { background: #182248d9; color: var(--ivory); border: 1px solid var(--line); }
+.button.dark:hover { background: #232f5f; }
+.button small { font-size: 14px; color: var(--soft); font-weight: 400; }
+.button.small { min-height: 46px; padding: 0 18px; font-size: 16px; background: none; color: var(--ivory); border: 1px solid var(--line); }
+.button.small:hover { border-color: var(--amber); background: none; }
+.all { display: inline-block; margin-top: 22px; padding: 8px 0; color: var(--ivory); }
+.fallback { position: absolute; right: 6%; bottom: 0; height: 92%; }
+.fallback svg { height: 100%; width: auto; }
 
 section { padding: 96px 0; }
 h2 { font-size: clamp(26px, 3vw, 38px); max-width: 20em; }
@@ -70,17 +77,23 @@ td a { color: var(--amber); font-weight: 600; }
 footer { border-top: 1px solid var(--line); padding: 32px 0; color: var(--soft); }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: space-between; }
 
-@media (max-width: 860px) {
+@media (max-width: 1080px) {
   nav { display: none; }
   .langs { margin-left: auto; }
-  .hero .wrap { grid-template-columns: 1fr; gap: 0; }
-  .pitch { padding: 48px 0 0; }
-  .arch { width: min(340px, 100%); }
+  .hero .wrap { display: block; min-height: 0; padding-bottom: 470px; }
+  .hero { background: #070b1c; }
+  .hero canvas { inset: auto 0 0; height: 500px; -webkit-mask-image: linear-gradient(transparent, #000 90px); mask-image: linear-gradient(transparent, #000 90px); }
+  .hero::after { display: none; }
+  .pitch { width: 100%; padding: 48px 0 0; }
+  .fallback { right: 0; left: 0; height: 420px; text-align: center; }
+}
+@media (max-width: 860px) {
+  header .button { display: none; }
   section { padding: 64px 0; }
   dl, .install ol { grid-template-columns: 1fr; }
 }
 @media (max-width: 420px) { .brand span { display: none; } }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } #eyes { transition: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
@@ -88,20 +101,13 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: 
   <a class="brand" href="#top"><img src="icon.png" alt=""><span>Zukkobek</span></a>
   <nav><a href="#imkoniyatlar" data-t="nav1">Imkoniyatlar</a><a href="#ornatish" data-t="nav2">O'rnatish</a><a href="#platformalar" data-t="nav3">Platformalar</a></nav>
   <div class="langs" role="group" aria-label="Til / Язык / Language"><button data-lang="uz">UZ</button><button data-lang="ru">RU</button><button data-lang="en">EN</button></div>
+  <a class="button small" href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Setup.exe"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h8v8H0zM10 0h8v8h-8zM0 10h8v8H0zM10 10h8v8h-8z"/></svg><span data-t="download">Windows uchun yuklash</span></a>
 </div></header>
 
 <main id="top">
-<div class="hero"><div class="wrap">
-  <div class="pitch">
-    <h1 data-t="title">Zukkobek, shaxsiy AI yordamchingiz</h1>
-    <p data-t="lead">Vazifalaringizni yuritadi, darsda yordam beradi va savolga ovoz bilan javob qaytaradi. O'zbek, rus va ingliz tilida.</p>
-    <div class="actions">
-      <a class="button" href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Setup.exe" data-t="download">Windows uchun yuklash</a>
-      <a class="quiet" href="#platformalar" data-t="others">Boshqa qurilmalar</a>
-    </div>
-    <p class="note" data-t="note">Bepul, 53 MB. Windows 10 va 11.</p>
-  </div>
-  <div class="arch"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 640" role="img" aria-label="Zukkobek">
+<div class="hero">
+  <canvas id="robot" role="img" aria-label="Zukkobek"></canvas>
+  <div class="fallback" hidden><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 640" role="img" aria-label="Zukkobek">
   <defs>
     <radialGradient id="bg" cx="0.5" cy="0.42" r="0.75">
       <stop offset="0" stop-color="#2f4a8f"/><stop offset="0.6" stop-color="#1b2a5c"/><stop offset="1" stop-color="#111a3d"/>
@@ -181,7 +187,17 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: 
   <ellipse cx="162" cy="290" rx="13" ry="7" fill="#ffb03a" opacity="0.5"/><ellipse cx="350" cy="290" rx="13" ry="7" fill="#ffb03a" opacity="0.5"/>
   </g>
 </svg></div>
-</div></div>
+  <div class="wrap"><div class="pitch">
+    <h1 data-t="title">Zukkobek, sizning shaxsiy agentingiz</h1>
+    <p data-t="lead">Vazifalaringizni yuritadi, darsda yordam beradi va savolga ovoz bilan javob qaytaradi. O'zbek, rus va ingliz tilida.</p>
+    <div class="actions">
+      <a class="button" href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Setup.exe"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h8v8H0zM10 0h8v8h-8zM0 10h8v8H0zM10 10h8v8h-8z"/></svg><span data-t="download">Windows uchun yuklash</span></a>
+      <a class="button dark" href="#platformalar">macOS <small data-t="soon">Tez orada</small></a>
+      <a class="button dark" href="#platformalar">Linux <small data-t="soon">Tez orada</small></a>
+    </div>
+    <a class="all" href="#platformalar" data-t="others">Barcha platformalar</a>
+  </div></div>
+</div>
 
 <section id="imkoniyatlar"><div class="wrap">
   <h2 data-t="f0">Kundalik ishlarni bitta suhbatda hal qiladi</h2>
@@ -221,10 +237,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: 
 // Har yozuv: [ruscha, inglizcha]. O'zbekchasi sahifaning o'zida.
 const WORDS = {
   nav1: ["Возможности", "Features"], nav2: ["Установка", "Install"], nav3: ["Платформы", "Platforms"],
-  title: ["Zukkobek, ваш личный ИИ-помощник", "Zukkobek, your personal AI assistant"],
+  title: ["Zukkobek, ваш личный агент", "Zukkobek, your personal agent"],
   lead: ["Ведёт ваши задачи, помогает с учёбой и отвечает голосом. На узбекском, русском и английском.", "Keeps your tasks, helps you study and answers out loud. In Uzbek, Russian and English."],
-  download: ["Скачать для Windows", "Download for Windows"], others: ["Другие устройства", "Other devices"],
-  note: ["Бесплатно, 53 МБ. Windows 10 и 11.", "Free, 53 MB. Windows 10 and 11."],
+  download: ["Скачать для Windows", "Download for Windows"], others: ["Все платформы", "All platforms"],
   f0: ["Решает повседневные дела в одном разговоре", "Handles everyday things in one chat"],
   f1: ["Задачи и важные даты", "Tasks and important dates"], f1d: ["Записывает задачи и говорит, сколько дней осталось до экзамена.", "Writes down tasks and tells you how many days are left until an exam."],
   f2: ["Ответы из конспекта", "Answers from your notes"], f2d: ["Находит нужное место в загруженных документах.", "Finds the right place in the documents you add."],
@@ -253,16 +268,12 @@ function setLanguage(lang) {
 for (const button of buttons) button.onclick = () => { localStorage.lang = button.dataset.lang; setLanguage(button.dataset.lang); };
 setLanguage(localStorage.lang || "uz");
 
-// Robotning ko'zi sichqonchaga qaraydi
-const eyes = document.querySelector("#eyes");
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  addEventListener("pointermove", (event) => {
-    const box = eyes.ownerSVGElement.getBoundingClientRect();
-    const x = (event.clientX - box.left - box.width / 2) / innerWidth;
-    const y = (event.clientY - box.top - box.height * 0.4) / innerHeight;
-    eyes.style.transform = `translate(${Math.max(-1, Math.min(1, x * 2)) * 20}px, ${Math.max(-1, Math.min(1, y * 2)) * 12}px)`;
-  });
-}
+// 3D robot. Qurilma 3D chiza olmasa, oddiy rasmi ko'rinadi.
+import("./robot3d.js").then((robot) => robot.start(document.querySelector("#robot"))).catch((error) => {
+  console.warn(error);
+  document.querySelector("#robot").hidden = true;
+  document.querySelector(".fallback").hidden = false;
+});
 </script>
 </body>
 </html>
