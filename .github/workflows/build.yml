@@ -1,9 +1,15 @@
-# Mac va Linux dasturlarini GitHub kompyuterlarida yig'adi. Hech narsani o'zi e'lon qilmaydi:
-# tayyor fayllar Actions sahifasidagi "Artifacts" bo'limida turadi.
-name: Mac va Linux
+# Windows, Mac va Linux dasturlarini GitHub kompyuterlarida yig'adi.
+# Tayyor fayllar "Artifacts" bo'limida turadi. "Run workflow" da release nomi yozilsa,
+# hammasi yig'ilib, sinovdan o'tgandan keyin o'sha release'ga ham qo'shiladi.
+name: Dasturlarni yig'ish
 
 on:
   workflow_dispatch:  # Actions sahifasidagi "Run workflow" tugmasi
+    inputs:
+      release:
+        description: "Qaysi release'ga qo'shilsin (masalan v1.2.0). Bo'sh qolsa, faqat yig'iladi"
+        required: false
+        default: ""
   push:
     tags: ["v*"]
 
@@ -16,6 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { system: Windows, os: windows-latest }
           - { system: Linux, os: ubuntu-24.04 }
           - { system: Mac, os: macos-latest }
     name: ${{ matrix.system }}
@@ -34,7 +41,18 @@ jobs:
       - name: Yig'ish
         run: python -m PyInstaller installer/zukkobek.spec --noconfirm
       - name: Ochib ko'rish
-        run: bash installer/check.sh dist/Zukkobek/Zukkobek
+        shell: bash
+        run: bash installer/check.sh dist/Zukkobek/Zukkobek${{ matrix.system == 'Windows' && '.exe' || '' }}
+      - name: Windows fayli
+        if: matrix.system == 'Windows'
+        shell: pwsh
+        run: |
+          $inno = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe -OutFile $inno
+          if ((Get-FileHash $inno).Hash -ne "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0") { throw "Inno Setup fayli boshqacha" }
+          Start-Process $inno -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$env:RUNNER_TEMP\inno"
+          & "$env:RUNNER_TEMP\inno\ISCC.exe" "/DAppFiles=$pwd\dist\Zukkobek" "/O$pwd\out" installer\zukkobek.iss
+          if ($LASTEXITCODE) { throw "Setup yig'ilmadi" }
       - name: Linux fayllari
         if: matrix.system == 'Linux'
         run: bash installer/linux.sh dist/Zukkobek out
@@ -50,3 +68,21 @@ jobs:
           name: Zukkobek-${{ matrix.system }}
           path: out/*
           if-no-files-found: error
+
+  release:
+    name: Release'ga qo'shish
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.release != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write  # faqat shu qism release'ga yoza oladi
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - name: Fayllarni qo'shish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: gh release upload "$RELEASE" out/* --clobber --repo "$GITHUB_REPOSITORY"

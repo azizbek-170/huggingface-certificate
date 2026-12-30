@@ -205,7 +205,7 @@ Then compile `installer\zukkobek.iss` with [Inno Setup 7](https://jrsoftware.org
 
 ### macOS and Linux
 
-Run the **Mac va Linux** workflow on the repository's Actions page. It runs the tests, builds the program, opens it once and keeps the results under Artifacts:
+Run the **Dasturlarni yig'ish** workflow on the repository's Actions page. It runs the tests, builds the program for all three systems, opens it once and keeps the results under Artifacts. Enter a release name such as `v1.2.0` to attach the files to that release as well:
 
 - `Zukkobek-Mac.dmg` for Macs with Apple silicon. It is not signed, so macOS asks for permission in System Settings, Privacy & Security.
 - `Zukkobek-Linux.deb` and `Zukkobek-Linux.tar.gz` for Ubuntu 24.04 or newer and similar systems.
