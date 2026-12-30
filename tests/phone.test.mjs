@@ -96,3 +96,60 @@ test("yo'riqnomada vaqt, til va ochiq vazifalar bor", () => {
   assert.match(prompt, /Alining[^]*rus tilida[^]*2030-01-01, seshanba, soat 09:05[^]*#1 Dars \(muddat: 2030-01-05\)/);
   assert.doesNotMatch(prompt, /Eski/);
 });
+
+// ---------- Umumiy kalit (docs/api/chat.mjs) ----------
+
+const { POST } = await import("../docs/api/chat.mjs");
+const SITE = "https://sayt.test";
+const post = (body = { messages: [], tools: [] }, headers = {}) =>
+  POST(new Request(`${SITE}/api/chat`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { host: "sayt.test", origin: SITE, "x-real-ip": "1.1.1.1", ...headers } }));
+
+async function withServer(google, run) {
+  const real = globalThis.fetch;
+  process.env.GEMINI_API_KEY = "server-kaliti";
+  globalThis.fetch = google;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = real;
+    delete process.env.GEMINI_API_KEY;
+  }
+}
+
+test("kalitsiz savol serverdan o'tadi, kalit va model o'sha yerda qo'shiladi", async () => {
+  let sent;
+  const google = async (url, options) => { sent = { url, ...options }; return Response.json({ choices: [{ message: { content: "Salom!" }, finish_reason: "stop" }] }); };
+  await withServer(google, async () => {
+    const send = async (url, options) => {
+      assert.equal(url, "/api/chat");
+      assert.equal(options.headers.Authorization, undefined);
+      return post({ ...JSON.parse(options.body), model: "qimmat-model" });
+    };
+    const tools = makeTools(makeStore(), async () => true, NOW);
+    assert.equal(await ask("salom", { key: "", history: [], tools, system: () => "s", send }), "Salom!");
+  });
+  assert.equal(sent.headers.Authorization, "Bearer server-kaliti");
+  assert.equal(JSON.parse(sent.body).model, "gemini-3.5-flash-lite");
+});
+
+test("server begona va buzuq so'rovni Google'ga yubormaydi, kalitni ko'rsatmaydi", async () => {
+  assert.equal((await post()).status, 501); // kalit sozlanmagan
+  let asked = 0;
+  await withServer(async () => { asked++; return new Response("server-kaliti PerDay", { status: 429 }); }, async () => {
+    for (const [status, ...input] of [[403, {}, { origin: "https://begona.test" }], [403, {}, { origin: "" }], [413, "x".repeat(100_001)], [400, "{"], [400, {}], [400, "null"]]) {
+      assert.equal((await post(...input)).status, status);
+    }
+    assert.equal(asked, 0);
+    assert.deepEqual(await (await post()).json(), { error: "day" });
+    for (let i = 0; i < 60; i++) await post(undefined, { "x-real-ip": "2.2.2.2" });
+    const before = asked;
+    assert.deepEqual(await (await post(undefined, { "x-real-ip": "2.2.2.2" })).json(), { error: "busy" });
+    assert.equal(asked, before);
+  });
+});
+
+test("umumiy limit tugasa yoki server bo'lmasa, alohida xabar", async () => {
+  for (const [status, details, code] of [[429, "day", "shared"], [429, "busy", "busy"], [501, "", "nokey"], [404, "", "nokey"]]) {
+    await assert.rejects(ask("a", { key: "", history: [], tools: new Map(), system: () => "", send: async () => new Response(details, { status }) }), { code });
+  }
+});

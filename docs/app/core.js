@@ -4,6 +4,7 @@
 
 export const MODEL = "gemini-3.5-flash-lite";
 const API = "https://generativelanguage.googleapis.com/v1beta/openai";
+const SHARED = "/api/chat"; // kalitsiz: umumiy kalit serverda (docs/api/chat.mjs)
 const MAX_STEPS = 10;
 const HISTORY = 20; // LLM'ga yuboriladigan oxirgi xabarlar
 const RETRY_PAUSES = [2000, 5000];
@@ -263,7 +264,8 @@ async function request(path, key, options, send, pause) {
   for (let attempt = 0; ; attempt++) {
     let response;
     try {
-      response = await send(API + path, { ...options, headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(60_000) });
+      const headers = { "Content-Type": "application/json", ...(key && { Authorization: `Bearer ${key}` }) };
+      response = await send(key ? API + path : SHARED, { ...options, headers, signal: AbortSignal.timeout(60_000) });
     } catch (error) {
       throw new AgentError(error.name === "TimeoutError" ? "timeout" : "offline");
     }
@@ -274,6 +276,10 @@ async function request(path, key, options, send, pause) {
     }
     const details = await response.text().catch(() => "");
     const { status } = response;
+    if (!key) {
+      if (status === 429) throw new AgentError(details.includes("day") ? "shared" : "busy");
+      if ([404, 405, 501].includes(status)) throw new AgentError("nokey"); // bu manzilda umumiy kalit yo'q
+    }
     if (status === 401 || status === 403 || (status === 400 && /api key/i.test(details))) throw new AgentError("key");
     if (status === 429) throw new AgentError(details.includes("PerDay") ? "day" : "busy");
     if (status >= 500) throw new AgentError("server");

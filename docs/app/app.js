@@ -109,22 +109,27 @@ function addMessage(text, className) {
   return node;
 }
 
+function openKey() {
+  open("settings");
+  $("key-box").open = true;
+  $("key-box").scrollIntoView();
+}
+
 function showError(code) {
   const known = `error_${code}` in WORDS ? code : "other";
   const node = addMessage(t(`error_${known}`), "error");
-  if (known === "key") node.append(makeButton(t("openSettings"), () => open("settings")));
+  if (["key", "shared", "nokey"].includes(known)) node.append(makeButton(t("openSettings"), openKey));
   scrollDown();
 }
 
 function showChat() {
   if (busy) return;
   $("messages").replaceChildren();
-  $("ask").hidden = !key;
-  if (!key || !chat.length) {
+  if (!chat.length) {
     const box = make("div", "", "welcome");
-    box.append(make("h2", t(key ? "hello" : "needKey")), make("p", t(key ? "helloHelp" : "needKeyHelp")));
-    if (key) box.append(...["try1", "try2", "try3"].map((word) => makeButton(t(word), () => sendQuestion(t(word)))));
-    else box.append(makeButton(t("openSettings"), () => { open("settings"); $("key-form").scrollIntoView(); }, "main"));
+    box.append(make("h2", t("hello")), make("p", t("helloHelp")));
+    box.append(...["try1", "try2", "try3"].map((word) => makeButton(t(word), () => sendQuestion(t(word)))));
+    box.append(make("p", t("privacy")));
     $("messages").append(box);
     return;
   }
@@ -272,8 +277,6 @@ $("key-form").onsubmit = async (event) => {
     write("key", key);
     $("key").value = "";
     $("key-state").textContent = t("keyReady");
-    navigator.storage?.persist?.(); // telefon joy bo'shatganda ma'lumotni o'chirmasin
-    showChat();
   } catch (error) {
     $("key-state").textContent = t(`error_${error.code}` in WORDS ? `error_${error.code}` : "error_other");
   } finally {
@@ -292,7 +295,6 @@ $("clear-key").onclick = async () => {
   key = "";
   localStorage.removeItem("zukkobek.key");
   $("key-state").textContent = "";
-  showChat();
 };
 
 // ---------- O'rnatish ----------
@@ -317,6 +319,7 @@ $("install-button").onclick = async () => {
   showInstall();
 };
 
+navigator.storage?.persist?.(); // telefon joy bo'shatganda ma'lumotni o'chirmasin
 setLanguage(LANGS.includes(lang) ? lang : "uz");
 open(location.hash === "#ornatish" ? "settings" : "chat");
 navigator.serviceWorker?.register("sw.js").catch(console.warn);

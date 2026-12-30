@@ -206,7 +206,7 @@ Then compile `installer\zukkobek.iss` with [Inno Setup 7](https://jrsoftware.org
 
 ### Phone
 
-`docs/app/` is a small version for Android and iPhone that installs from the browser: open <https://zukkobek-agent.vercel.app/app/> and add it to the home screen. It has the same agent loop, written in JavaScript (`core.js`), with tasks, notes, day counting and a calculator. It runs without a server: the phone talks to Gemini directly with the user's own key, and tasks, notes and the key stay on the phone. It has no voice, documents, news or timed reminders, and it does not sync with the computer.
+`docs/app/` is a small version for Android and iPhone that installs from the browser: open <https://zukkobek-agent.vercel.app/app/> and add it to the home screen. It has the same agent loop, written in JavaScript (`core.js`), with tasks, notes, day counting and a calculator. Tasks and notes stay on the phone. No key is needed: questions go through `docs/api/chat.mjs`, a Vercel function that adds the shared key from the `GEMINI_API_KEY` environment variable of the Vercel project and stores nothing. Everyone shares that key's free daily limit, so a user can add their own key, and then the phone talks to Gemini directly. Use a key from a separate Google project without billing, so that visitors cannot spend money or your own limit. GitHub Pages has no server, so there only an own key works. It has no voice, documents, news or timed reminders, and it does not sync with the computer.
 
 Tests: `node --test tests/phone.test.mjs` (also run by `pytest` when Node.js is installed).
 

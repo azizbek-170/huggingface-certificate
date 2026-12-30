@@ -1,5 +1,5 @@
 // Ilova internetsiz ham ochilsin: fayllar nusxasi saqlanadi, internet bo'lsa yangisi olinadi.
-const CACHE = "zukkobek-1";
+const CACHE = "zukkobek-2";
 const FILES = ["./", "index.html", "app.css", "app.js", "core.js", "words.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (event) => {

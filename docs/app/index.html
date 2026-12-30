@@ -59,14 +59,6 @@
       <p id="install-help"></p>
       <button class="main" id="install-button" data-t="installButton" hidden></button>
     </div>
-    <form class="block" id="key-form">
-      <h3 data-t="keyTitle"></h3>
-      <p data-t="keyHelp"></p>
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" data-t="keyLink"></a>
-      <label><span data-t="keyLabel"></span><input type="password" id="key" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
-      <button class="main" id="key-save" data-t="keySave"></button>
-      <p id="key-state" role="status"></p>
-    </form>
     <form class="block" id="name-form">
       <h3 data-t="nameTitle"></h3>
       <label><span data-t="nameLabel"></span><input id="name" maxlength="60" autocomplete="given-name"></label>
@@ -77,8 +69,22 @@
       <h3 data-t="dataTitle"></h3>
       <p data-t="dataHelp"></p>
       <button id="clear-chat" data-t="clearChat"></button>
-      <button id="clear-key" data-t="clearKey"></button>
     </div>
+    <details class="block" id="key-box">
+      <summary data-t="keyTitle"></summary>
+      <p data-t="keyHelp"></p>
+      <ol>
+        <li><span data-t="keyStep1"></span> <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" data-t="keyLink"></a></li>
+        <li data-t="keyStep2"></li>
+        <li data-t="keyStep3"></li>
+      </ol>
+      <form id="key-form">
+        <label><span data-t="keyLabel"></span><input type="password" id="key" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+        <button class="main" id="key-save" data-t="keySave"></button>
+        <p id="key-state" role="status"></p>
+      </form>
+      <button id="clear-key" data-t="clearKey"></button>
+    </details>
   </section>
 </main>
 
