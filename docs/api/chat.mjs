@@ -3,7 +3,11 @@
 // Savollar bu yerda saqlanmaydi va log'ga yozilmaydi.
 
 const URL_CHAT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
-const MODEL = "gemini-3.5-flash-lite"; // boshqa (qimmat) modelni so'rab bo'lmaydi
+// Model shu yerda tanlanadi, so'rovdagisi e'tiborga olinmaydi: boshqa (qimmat) modelni so'rab bo'lmaydi
+const MODELS = [
+  { model: "gemini-3.5-flash-lite", wait: 20_000 },
+  { model: "gemini-3.1-flash-lite", wait: 30_000 },
+];
 const MAX_BODY = 100_000; // belgi
 const MAX_ANSWER = 4096; // token
 const WINDOW = 10 * 60_000;
@@ -41,21 +45,27 @@ export async function POST(request) {
   }
   if (!Array.isArray(body?.messages) || !Array.isArray(body.tools)) return refuse(400, "json");
 
-  let answer;
-  try {
-    answer = await fetch(URL_CHAT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model: MODEL, max_tokens: MAX_ANSWER, messages: body.messages, tools: body.tools }),
-      signal: AbortSignal.timeout(50_000),
-    });
-  } catch {
-    return refuse(504, "timeout");
+  // Asosiy model band bo'lsa yoki kunlik limiti tugasa, zaxirasi javob beradi
+  let problem;
+  for (const { model, wait } of MODELS) {
+    let answer;
+    try {
+      answer = await fetch(URL_CHAT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model, max_tokens: MAX_ANSWER, messages: body.messages, tools: body.tools }),
+        signal: AbortSignal.timeout(wait),
+      });
+      if (answer.ok) return new Response(await answer.text(), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    } catch {
+      problem = [500, "timeout"];
+      continue;
+    }
+    const details = await answer.text().catch(() => "");
+    if ([401, 403].includes(answer.status) || /api key/i.test(details)) return refuse(501, "nokey");
+    if (answer.status === 429) problem = [429, details.includes("PerDay") ? "day" : "busy"];
+    else if (answer.status >= 500) problem = [503, "upstream"];
+    else return refuse(400, "upstream");
   }
-  if (answer.ok) return new Response(answer.body, { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
-
-  const details = await answer.text().catch(() => "");
-  if (answer.status === 429) return refuse(429, details.includes("PerDay") ? "day" : "busy");
-  if ([401, 403].includes(answer.status) || /api key/i.test(details)) return refuse(501, "nokey");
-  return refuse(answer.status >= 500 ? 503 : 400, "upstream");
+  return refuse(...problem);
 }

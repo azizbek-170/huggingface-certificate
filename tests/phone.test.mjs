@@ -51,7 +51,7 @@ test("server xatolari", async () => {
   const retry = setup([reply({}, "", 503), reply({ content: "ok" })]);
   assert.equal(await retry.run(), "ok");
   for (const [status, message, code] of [[400, "API key not valid", "key"], [401, "", "key"], [429, "PerDay", "day"], [429, "", "busy"], [500, "", "server"], [404, "", "request"]]) {
-    await assert.rejects(setup([reply(message, "", status)]).run(), { code });
+    await assert.rejects(setup(() => reply(message, "", status)).run(), { code });
   }
   await assert.rejects(checkKey("x", async () => { throw new TypeError("fetch failed"); }), { code: "offline" });
 });
@@ -151,5 +151,23 @@ test("server begona va buzuq so'rovni Google'ga yubormaydi, kalitni ko'rsatmaydi
 test("umumiy limit tugasa yoki server bo'lmasa, alohida xabar", async () => {
   for (const [status, details, code] of [[429, "day", "shared"], [429, "busy", "busy"], [501, "", "nokey"], [404, "", "nokey"]]) {
     await assert.rejects(ask("a", { key: "", history: [], tools: new Map(), system: () => "", send: async () => new Response(details, { status }) }), { code });
+  }
+});
+
+test("asosiy model band, sekin yoki limiti tugagan bo'lsa, zaxirasi javob beradi", async () => {
+  const slow = () => { throw Object.assign(new Error(), { name: "TimeoutError" }); };
+  const answer = { choices: [{ message: { content: "ok" }, finish_reason: "stop" }] };
+  for (const first of [() => new Response("", { status: 503 }), () => new Response("PerDay", { status: 429 }), slow]) {
+    // o'z kaliti bilan
+    const own = [];
+    const send = async (url, { body }) => (own.push(JSON.parse(body).model), own.length === 1 ? first() : Response.json(answer));
+    const options = { history: [], tools: new Map(), system: () => "", send, pause: async () => {} };
+    assert.equal(await ask("a", { ...options, key: "x" }), "ok");
+    // umumiy kalit bilan
+    const shared = [];
+    await withServer(async (url, { body }) => (shared.push(JSON.parse(body).model), shared.length === 1 ? first() : Response.json(answer)), async () => {
+      assert.deepEqual(await (await post()).json(), answer);
+    });
+    for (const models of [own, shared]) assert.deepEqual(models, ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
   }
 });

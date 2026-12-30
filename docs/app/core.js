@@ -3,6 +3,7 @@
 // LLM tool so'raydi -> kod bajaradi -> natija suhbatga qo'shiladi -> yana LLM.
 
 export const MODEL = "gemini-3.5-flash-lite";
+const SPARE_MODEL = "gemini-3.1-flash-lite"; // asosiysi band bo'lsa yoki limiti tugasa
 const API = "https://generativelanguage.googleapis.com/v1beta/openai";
 const SHARED = "/api/chat"; // kalitsiz: umumiy kalit serverda (docs/api/chat.mjs)
 const MAX_STEPS = 10;
@@ -260,22 +261,28 @@ export async function runTool(tools, name, rawInput) {
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-async function request(path, key, options, send, pause) {
+/** spare: qayta urinishda yuboriladigan matn (zaxira model bilan). */
+async function request(path, key, { spare, ...options }, send, pause) {
   for (let attempt = 0; ; attempt++) {
     let response;
+    const again = attempt < RETRY_PAUSES.length;
+    if (attempt && spare) options.body = spare;
     try {
       const headers = { "Content-Type": "application/json", ...(key && { Authorization: `Bearer ${key}` }) };
-      response = await send(key ? API + path : SHARED, { ...options, headers, signal: AbortSignal.timeout(60_000) });
+      response = await send(key ? API + path : SHARED, { ...options, headers, signal: AbortSignal.timeout(spare && !attempt ? 25_000 : 60_000) });
     } catch (error) {
-      throw new AgentError(error.name === "TimeoutError" ? "timeout" : "offline");
+      if (error.name !== "TimeoutError") throw new AgentError("offline");
+      if (spare && !attempt) continue;
+      throw new AgentError("timeout");
     }
     if (response.ok) return response.json();
-    if ([502, 503, 504].includes(response.status) && attempt < RETRY_PAUSES.length) {
+    if ([502, 503, 504].includes(response.status) && again) {
       await pause(RETRY_PAUSES[attempt]);
       continue;
     }
     const details = await response.text().catch(() => "");
     const { status } = response;
+    if (status === 429 && spare && !attempt) continue; // har modelning limiti alohida
     if (!key) {
       if (status === 429) throw new AgentError(details.includes("day") ? "shared" : "busy");
       if ([404, 405, 501].includes(status)) throw new AgentError("nokey"); // bu manzilda umumiy kalit yo'q
@@ -316,8 +323,10 @@ ${open}`;
 export async function ask(question, { key, history, tools, system, send = fetch, pause = wait, onStep = () => {} }) {
   const messages = [{ role: "system", content: system() }, ...history.slice(-HISTORY), { role: "user", content: question }];
   for (let step = 0; step < MAX_STEPS; step++) {
-    const body = JSON.stringify({ model: MODEL, messages, tools: [...tools.values()].map(schema) });
-    const { choices } = await request("/chat/completions", key, { method: "POST", body }, send, pause);
+    const body = (model) => JSON.stringify({ model, messages, tools: [...tools.values()].map(schema) });
+    // Kalitsiz rejimda modelni server o'zi almashtiradi
+    const options = { method: "POST", body: body(MODEL), ...(key && { spare: body(SPARE_MODEL) }) };
+    const { choices } = await request("/chat/completions", key, options, send, pause);
     const { message, finish_reason: reason } = choices?.[0] ?? {};
     if (reason === "length") throw new AgentError("length");
     if (reason === "content_filter") throw new AgentError("blocked");
