@@ -3,7 +3,7 @@
 
 import pytest
 
-import computer
+import system
 from computer import ComputerError, ComputerTools
 from tools import run_tool
 
@@ -12,10 +12,10 @@ class Recorder:
     """Chaqiruvlarni yozib boradi, o'rniga ishlatiladi."""
 
     def __init__(self):
-        self.paths, self.urls, self.keys, self.commands = [], [], [], []
+        self.apps, self.urls, self.keys, self.shots = [], [], [], []
 
-    def open_path(self, target):
-        self.paths.append(target)
+    def open_app(self, name):
+        self.apps.append(name)
 
     def open_url(self, url):
         self.urls.append(url)
@@ -24,31 +24,26 @@ class Recorder:
     def press(self, code):
         self.keys.append(code)
 
-    def run(self, args, **kwargs):
-        self.commands.append(args)
+    def shoot(self, path):
+        self.shots.append(path)
 
 
 @pytest.fixture
 def rec(tmp_path):
     recorder = Recorder()
     recorder.tools = ComputerTools(
-        open_path=recorder.open_path,
+        open_app=recorder.open_app,
         open_url=recorder.open_url,
         press=recorder.press,
-        run=recorder.run,
+        shoot=recorder.shoot,
         shots_dir=tmp_path,
     )
     return recorder
 
 
-def test_allowed_app_opens_from_start_menu(rec):
+def test_allowed_app_opens(rec):
     assert "ochildi" in rec.tools.open_app("telegram")
-    assert rec.paths == ["shell:AppsFolder\\Telegram.TelegramDesktop"]
-
-
-def test_documents_folder_opens_as_folder(rec):
-    rec.tools.open_app("hujjatlar")
-    assert rec.paths[-1].endswith("Documents")
+    assert rec.apps == ["telegram"]
 
 
 def test_unknown_app_is_refused_by_schema(all_tools):
@@ -79,9 +74,9 @@ def test_other_sites_are_refused(rec, url):
 
 def test_volume_presses_the_right_key(rec):
     rec.tools.change_volume("oshir", 3)
-    assert rec.keys == [computer.VK_VOLUME_UP] * 3
+    assert rec.keys == [system.VOLUME_UP] * 3
     rec.tools.change_volume("pasaytir", 1)
-    assert rec.keys[-1] == computer.VK_VOLUME_DOWN
+    assert rec.keys[-1] == system.VOLUME_DOWN
 
 
 def test_volume_steps_are_limited(all_tools):
@@ -92,22 +87,21 @@ def test_volume_steps_are_limited(all_tools):
 def test_screenshot_saves_a_png_path(rec, tmp_path):
     answer = rec.tools.take_screenshot()
     assert str(tmp_path) in answer and answer.endswith(".png")
-    script = rec.commands[0][-1]
-    assert "CopyFromScreen" in script and ".png" in script
+    assert rec.shots[0].suffix == ".png"
 
 
 def test_screenshot_failure_is_a_clear_error(tmp_path):
-    def broken(*args, **kwargs):
+    def broken(path):
         raise OSError("PowerShell yo'q")
 
-    tools = ComputerTools(run=broken, shots_dir=tmp_path)
+    tools = ComputerTools(shoot=broken, shots_dir=tmp_path)
     with pytest.raises(ComputerError, match="Ekran surati olinmadi"):
         tools.take_screenshot()
 
 
 def test_media_toggle_sends_play_pause(rec):
     rec.tools.toggle_media()
-    assert rec.keys == [computer.VK_MEDIA_PLAY_PAUSE]
+    assert rec.keys == [system.MEDIA_PLAY_PAUSE]
 
 
 def test_volume_and_media_run_without_asking(all_tools):

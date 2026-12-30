@@ -165,6 +165,7 @@ def test_broken_backup_is_not_restored(data):
 def test_autostart_switch(monkeypatch, tmp_path):
     link = tmp_path / "Zukkobek.lnk"
     monkeypatch.setattr(autostart, "link_path", lambda: link)
+    monkeypatch.setattr(autostart, "SYSTEM", "windows")
     seen = []
 
     def fake_run(command, env, **options):

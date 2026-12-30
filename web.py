@@ -32,7 +32,7 @@ from history import dump_turn, load_chat, split_turns
 from i18n import has_right_letters, translate, words
 from documents import MAX_FILE_SIZE, DocumentError, read_document
 from settings import VOICES, SettingsError, load_settings, save_settings, style_prompt
-from desktop import is_first, open_window, show_error, use_log_file
+from desktop import is_first, open_window, prepare, show_error, use_log_file
 from llm import (
     DEFAULT_MODELS,
     KEYS,
@@ -767,6 +767,8 @@ def show_open_window() -> None:
 
 def main() -> int:
     if INSTALLED:
+        if not prepare():
+            return 0
         if not is_first():
             show_open_window()
             return 0

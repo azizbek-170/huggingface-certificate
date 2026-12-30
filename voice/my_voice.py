@@ -78,7 +78,7 @@ def read_recording(data: bytes) -> np.ndarray:
     top = float(np.percentile(levels, 95)) if len(levels) else 0.0
     if top < QUIET:
         raise RecordingError(
-            "Ovozingiz deyarli eshitilmadi. Windows'da to'g'ri mikrofon tanlanganini "
+            "Ovozingiz deyarli eshitilmadi. Kompyuterda to'g'ri mikrofon tanlanganini "
             "va u o'chirilmaganini tekshiring."
         )
     # Chegara yozuvning o'ziga qarab olinadi: past mikrofon ham bo'laveradi.

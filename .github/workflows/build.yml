@@ -1,0 +1,52 @@
+# Mac va Linux dasturlarini GitHub kompyuterlarida yig'adi. Hech narsani o'zi e'lon qilmaydi:
+# tayyor fayllar Actions sahifasidagi "Artifacts" bo'limida turadi.
+name: Mac va Linux
+
+on:
+  workflow_dispatch:  # Actions sahifasidagi "Run workflow" tugmasi
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Linux, os: ubuntu-24.04 }
+          - { system: Mac, os: macos-latest }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: "**/requirements.txt"
+      - run: python -m pip install -r installer/requirements.txt
+      - name: Testlar
+        run: python -m pytest -q
+      - name: Yig'ish
+        run: python -m PyInstaller installer/zukkobek.spec --noconfirm
+      - name: Ochib ko'rish
+        run: bash installer/check.sh dist/Zukkobek/Zukkobek
+      - name: Linux fayllari
+        if: matrix.system == 'Linux'
+        run: bash installer/linux.sh dist/Zukkobek out
+      - name: Mac fayli
+        if: matrix.system == 'Mac'
+        run: |
+          mkdir -p out image
+          cp -R dist/Zukkobek.app image/
+          ln -s /Applications image/Applications
+          hdiutil create -volname Zukkobek -srcfolder image -format UDZO out/Zukkobek-Mac.dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Zukkobek-${{ matrix.system }}
+          path: out/*
+          if-no-files-found: error

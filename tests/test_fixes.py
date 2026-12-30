@@ -14,6 +14,7 @@ import pytest
 from huggingface_hub import InferenceClient
 
 import computer
+import system
 import tools
 import web
 from agent import Agent
@@ -300,18 +301,21 @@ def test_nothing_to_delete_asks_nothing(all_tools):
     assert "topilmadi" in run_tool(all_tools, "delete_notes", {"query": "kino"}, confirm)
 
 
-def test_other_systems_get_a_clear_error(monkeypatch):
-    monkeypatch.delattr(computer.os, "startfile", raising=False)
-    with pytest.raises(computer.ComputerError, match="faqat Windows"):
+def test_missing_app_gives_a_clear_error(monkeypatch):
+    monkeypatch.setattr(system, "SYSTEM", "linux")
+    monkeypatch.setattr(system.shutil, "which", lambda name: None)
+    with pytest.raises(computer.ComputerError, match="google-chrome"):
         computer.ComputerTools().open_app("chrome")
+    with pytest.raises(computer.ComputerError, match="playerctl"):
+        computer.ComputerTools().toggle_media()
 
 
 def test_evals_never_touch_the_computer(monkeypatch):
     def broken(*args, **values):
         raise AssertionError("haqiqiy amal bajarildi")
 
-    for name in ("_open_path", "_press_key"):
-        monkeypatch.setattr(computer, name, broken)
+    for name in ("open_app", "press_key"):
+        monkeypatch.setattr(system, name, broken)
     llm = FakeLLM([call(("a", "open_app", {"name": "chrome"}), ("b", "change_volume", {"direction": "oshir"}))])
     assert run_evals.run_case(llm, "Chrome'ni och") == ["open_app", "change_volume"]
 

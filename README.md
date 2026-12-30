@@ -30,7 +30,8 @@ The loop ends when the LLM answers without asking for a tool. It also stops afte
 | `telegram_account.py` | Writes to contacts from your own Telegram account |
 | `history.py` | Saves the conversation and shortens it for the LLM |
 | `backup.py` | Daily backup and restore |
-| `settings.py`, `autostart.py` | Voice and style settings; start with Windows |
+| `system.py`, `desktop.py` | What differs between Windows, macOS and Linux |
+| `settings.py`, `autostart.py` | Voice and style settings; start when the computer starts |
 | `web.py`, `web/` | Browser window, only on this computer |
 | `main.py` | Chat in the terminal |
 | `prompts/system.md` | The agent's behaviour |
@@ -42,13 +43,13 @@ The loop ends when the LLM answers without asking for a tool. It also stops afte
 - **Tasks and time:** `get_current_time`, `days_until`, `add_task`, `update_task`, `list_tasks`, `complete_task`, `delete_task`, `daily_summary`, `add_reminder`, `list_reminders`
 - **Memory:** `save_note`, `search_notes`, `delete_notes`, `learn_correction`, `search_documents`
 - **Information:** `get_news`, `open_video`, `calculate`
-- **Computer (Windows):** `open_app`, `open_site`, `change_volume`, `toggle_media`, `take_screenshot`, `look_at_screen`
+- **Computer:** `open_app`, `open_site`, `change_volume`, `toggle_media`, `take_screenshot`, `look_at_screen`
 - **Telegram:** `send_telegram`
 
 Safety:
 
 - Deleting, opening an app or site, screenshots, looking at the screen, sending a Telegram message and saving a permanent rule run only after the user confirms. The program asks, not the LLM. The Telegram bot cannot run them at all.
-- `open_app` and `open_site` accept only the apps and sites listed in `computer.py`.
+- `open_app` and `open_site` accept only the apps listed in `system.py` and the sites listed in `computer.py`.
 - `calculate` does not use `eval` or `exec`. It accepts only numbers and arithmetic operators.
 
 ## Setup
@@ -187,11 +188,13 @@ Kirish belgisi `data/telegram_session.txt` da turadi. U akkauntingizga to'liq yo
 
 - **Suhbat** `data/agent.db` da saqlanadi va agent qayta ochilganda davom etadi. LLM'ga faqat oxirgi 10 ta savol-javob yuboriladi. "Yangi suhbat" tugmasi (Telegram'da `/yangi`) uni o'chiradi.
 - **Zaxira nusxa** har kuni `data/zaxira/` ga olinadi, oxirgi 7 tasi saqlanadi. Ro'yxat: `python backup.py`. Tiklash (avval agentni yoping): `python backup.py 2030-01-31`.
-- **Avtomatik ishga tushish** Sozlamalar sahifasida yoqiladi (faqat Windows).
+- **Avtomatik ishga tushish** Sozlamalar sahifasida yoqiladi (Windows, Mac va Linux).
 
-## Building the Windows installer
+## Building the installers
 
-The installed program needs no Python. Its data and keys are kept in `%LOCALAPPDATA%\Zukkobek`, outside the program folder. `.env` and `data/` of this project are never packed.
+The installed program needs no Python. Its data and keys are kept outside the program folder: `%LOCALAPPDATA%\Zukkobek` on Windows, `~/Library/Application Support/Zukkobek` on macOS, `~/.local/share/zukkobek` on Linux. `.env` and `data/` of this project are never packed.
+
+### Windows
 
 ```powershell
 .venv\Scripts\python -m pip install -r installer\requirements.txt
@@ -199,3 +202,12 @@ The installed program needs no Python. Its data and keys are kept in `%LOCALAPPD
 ```
 
 Then compile `installer\zukkobek.iss` with [Inno Setup 7](https://jrsoftware.org/isinfo.php). The result is `installer\Output\Zukkobek-Setup.exe`. Sending messages from your own Telegram account is not available in the installed program yet.
+
+### macOS and Linux
+
+Run the **Mac va Linux** workflow on the repository's Actions page. It runs the tests, builds the program, opens it once and keeps the results under Artifacts:
+
+- `Zukkobek-Mac.dmg` for Macs with Apple silicon. It is not signed, so macOS asks for permission in System Settings, Privacy & Security.
+- `Zukkobek-Linux.deb` and `Zukkobek-Linux.tar.gz` for Ubuntu 24.04 or newer and similar systems.
+
+Differences: on a Mac, pause works only for Spotify and Music, and screenshots need the Screen Recording permission. On Linux, volume needs `wpctl` or `pactl`, pause needs `playerctl`, and screenshots need `gnome-screenshot`, `spectacle`, `grim` or `scrot`.

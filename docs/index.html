@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zukkobek: shaxsiy AI yordamchi</title>
+<meta name="description" content="Vazifalar, darslar va kundalik savollar uchun shaxsiy AI yordamchi. O'zbek, rus va ingliz tilida.">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600&family=Unbounded:wght@500;700&display=swap">
+<style>
+:root {
+  --night: #0f1736; --deep: #0a1029; --panel: #182248; --line: #33417a;
+  --ivory: #f3eee3; --soft: #b3bbd8; --amber: #f3a92f; --turquoise: #3cc7b8; --ink: #0f1736;
+  --display: "Unbounded", "Bahnschrift", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+body { margin: 0; background: var(--deep); color: var(--ivory); font: 18px/1.6 "Golos Text", "Segoe UI", system-ui, sans-serif; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--turquoise); outline-offset: 3px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.15; margin: 0; text-wrap: balance; }
+.wrap { width: min(1200px, 100% - 48px); margin-inline: auto; }
+
+header { position: sticky; top: 0; z-index: 2; background: var(--deep); border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; gap: 32px; min-height: 72px; }
+.brand { font: 700 20px var(--display); text-decoration: none; display: flex; align-items: center; gap: 12px; }
+.brand img { width: 40px; height: 40px; }
+nav { display: flex; gap: 28px; margin-left: auto; }
+nav a { text-decoration: none; color: var(--soft); padding: 8px 0; }
+nav a:hover { color: var(--ivory); }
+.langs { display: flex; padding: 4px; border-radius: 10px; background: var(--panel); }
+.langs button { min-width: 44px; min-height: 40px; border: 0; border-radius: 7px; background: none; color: var(--ivory); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.langs button[aria-pressed="true"] { background: var(--amber); color: var(--ink); }
+
+.hero { background: var(--night); overflow: hidden; }
+.hero .wrap { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: end; min-height: min(780px, 100vh - 73px); }
+.pitch { align-self: center; padding: 56px 0; }
+h1 { font-size: clamp(34px, 4.6vw, 62px); font-weight: 700; }
+.pitch p { max-width: 32em; font-size: 20px; color: var(--soft); margin: 24px 0 32px; }
+.actions { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.button { display: inline-block; padding: 15px 26px; border-radius: 12px; background: var(--amber); color: var(--ink); font-weight: 600; text-decoration: none; }
+.button:hover { background: #ffbd4f; }
+.quiet { padding: 15px 8px; color: var(--soft); }
+.note { font-size: 16px !important; margin: 18px 0 0 !important; }
+/* Ravoq: Zukkobek oynasidagi rasm ramkasi bilan bir xil shakl */
+.arch { justify-self: center; width: min(480px, 100%); margin-top: 48px; border: 4px solid var(--amber); border-bottom: 0; border-radius: 999px 999px 0 0; padding: 10px 10px 0; }
+.arch svg { display: block; width: 100%; border-radius: 999px 999px 0 0; background: radial-gradient(circle at 50% 42%, #35529c, #1b2a5c 62%, #111a3d); }
+#eyes { transition: transform .15s ease-out; }
+
+section { padding: 96px 0; }
+h2 { font-size: clamp(26px, 3vw, 38px); max-width: 20em; }
+dl { margin: 48px 0 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 64px; }
+dl div { padding: 24px 0; border-top: 1px solid var(--line); }
+dt { font-weight: 600; font-size: 20px; }
+dd { margin: 6px 0 0; color: var(--soft); }
+.install { background: var(--ivory); color: var(--ink); }
+.install ol { margin: 40px 0 0; padding: 0; list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; }
+.install li { counter-increment: step; }
+.install li::before { content: counter(step); font: 700 44px/1 var(--display); color: #b86f00; display: block; margin-bottom: 16px; }
+.install h3 { font: 600 20px/1.35 "Golos Text", "Segoe UI", sans-serif; }
+.install p { margin: 8px 0 0; }
+table { width: 100%; margin-top: 40px; border-collapse: collapse; }
+th, td { text-align: left; padding: 20px 16px 20px 0; border-top: 1px solid var(--line); font-weight: 400; }
+th { font-weight: 600; font-size: 20px; }
+td { color: var(--soft); }
+td:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
+td a { color: var(--amber); font-weight: 600; }
+footer { border-top: 1px solid var(--line); padding: 32px 0; color: var(--soft); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: space-between; }
+
+@media (max-width: 860px) {
+  nav { display: none; }
+  .langs { margin-left: auto; }
+  .hero .wrap { grid-template-columns: 1fr; gap: 0; }
+  .pitch { padding: 48px 0 0; }
+  .arch { width: min(340px, 100%); }
+  section { padding: 64px 0; }
+  dl, .install ol { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) { .brand span { display: none; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } #eyes { transition: none; } }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <a class="brand" href="#top"><img src="icon.png" alt=""><span>Zukkobek</span></a>
+  <nav><a href="#imkoniyatlar" data-t="nav1">Imkoniyatlar</a><a href="#ornatish" data-t="nav2">O'rnatish</a><a href="#platformalar" data-t="nav3">Platformalar</a></nav>
+  <div class="langs" role="group" aria-label="Til / Язык / Language"><button data-lang="uz">UZ</button><button data-lang="ru">RU</button><button data-lang="en">EN</button></div>
+</div></header>
+
+<main id="top">
+<div class="hero"><div class="wrap">
+  <div class="pitch">
+    <h1 data-t="title">Zukkobek, shaxsiy AI yordamchingiz</h1>
+    <p data-t="lead">Vazifalaringizni yuritadi, darsda yordam beradi va savolga ovoz bilan javob qaytaradi. O'zbek, rus va ingliz tilida.</p>
+    <div class="actions">
+      <a class="button" href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Setup.exe" data-t="download">Windows uchun yuklash</a>
+      <a class="quiet" href="#platformalar" data-t="others">Boshqa qurilmalar</a>
+    </div>
+    <p class="note" data-t="note">Bepul, 53 MB. Windows 10 va 11.</p>
+  </div>
+  <div class="arch"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 640" role="img" aria-label="Zukkobek">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.42" r="0.75">
+      <stop offset="0" stop-color="#2f4a8f"/><stop offset="0.6" stop-color="#1b2a5c"/><stop offset="1" stop-color="#111a3d"/>
+    </radialGradient>
+    <radialGradient id="white" cx="0.36" cy="0.24" r="0.9">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#e9eef7"/><stop offset="0.85" stop-color="#b9c6de"/><stop offset="1" stop-color="#8fa1c4"/>
+    </radialGradient>
+    <radialGradient id="blue" cx="0.36" cy="0.26" r="0.9">
+      <stop offset="0" stop-color="#5b8ce6"/><stop offset="0.55" stop-color="#2a55b0"/><stop offset="1" stop-color="#152f6e"/>
+    </radialGradient>
+    <linearGradient id="visor" x1="0" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#27325c"/><stop offset="0.45" stop-color="#0c1330"/><stop offset="1" stop-color="#060a1c"/>
+    </linearGradient>
+    <radialGradient id="amber" cx="0.4" cy="0.32" r="0.8">
+      <stop offset="0" stop-color="#fff3cf"/><stop offset="0.45" stop-color="#ffc04d"/><stop offset="1" stop-color="#ee8f12"/>
+    </radialGradient>
+    <linearGradient id="eye" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9fff6"/><stop offset="1" stop-color="#3fd9c6"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="13"/></filter>
+    <filter id="blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+  </defs>
+
+  <g transform="translate(10 20) scale(0.94)">
+  <circle cx="256" cy="270" r="205" fill="#5f8df0" opacity="0.13"/>
+  <ellipse cx="256" cy="592" rx="160" ry="17" fill="#050a1e" opacity="0.6" filter="url(#soft)"/>
+
+  <!-- oyoqlar -->
+  <rect x="174" y="498" width="66" height="82" rx="30" fill="url(#white)"/>
+  <rect x="272" y="498" width="66" height="82" rx="30" fill="url(#white)"/>
+  <path d="M158 592c0-28 20-42 48-42s48 14 48 42z" fill="url(#blue)"/>
+  <path d="M258 592c0-28 20-42 48-42s48 14 48 42z" fill="url(#blue)"/>
+
+  <!-- chap qo'l: pastda -->
+  <path d="M158 418c-32 12-46 42-42 76" fill="none" stroke="#a9b8d6" stroke-width="42" stroke-linecap="round"/>
+  <path d="M154 412c-32 12-46 42-42 74" fill="none" stroke="#f1f5fc" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="117" cy="506" r="27" fill="url(#blue)"/>
+
+  <!-- o'ng qo'l: salom beradi -->
+  <path d="M346 432c56 4 100-22 114-72" fill="none" stroke="#a9b8d6" stroke-width="42" stroke-linecap="round"/>
+  <path d="M346 426c52 4 94-20 108-66" fill="none" stroke="#f1f5fc" stroke-width="26" stroke-linecap="round"/>
+  <g transform="translate(32 8)">
+  <g stroke="#2a55b0" stroke-width="19" stroke-linecap="round">
+    <path d="M408 322l-20-14"/><path d="M418 308l-7-32"/><path d="M436 306l5-34"/><path d="M451 314l20-26"/>
+  </g>
+  <circle cx="432" cy="330" r="31" fill="url(#blue)"/>
+  <circle cx="432" cy="331" r="12" fill="url(#amber)"/>
+  </g>
+
+  <!-- tana -->
+  <path d="M154 446c0-50 42-74 102-74s102 24 102 74c0 58-40 96-102 96s-102-38-102-96z" fill="url(#white)"/>
+  <path d="M176 492c44 18 116 18 160 0-14 32-42 50-80 50s-66-18-80-50z" fill="url(#blue)"/>
+  <circle cx="256" cy="440" r="34" fill="#152f6e"/>
+  <circle cx="256" cy="440" r="25" fill="url(#amber)" filter="url(#glow)"/>
+  <!-- ichidagi Z: Zukkobek -->
+  <path d="M246 430h20l-20 20h20" fill="none" stroke="#5a3204" stroke-width="5.500" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- bosh -->
+  <ellipse cx="256" cy="380" rx="76" ry="13" fill="#0b1433" opacity="0.4" filter="url(#blur)"/>
+  <path d="M256 128V88" stroke="#a9b8d6" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="256" cy="74" r="19" fill="url(#amber)" filter="url(#glow)"/>
+  <rect x="68" y="212" width="50" height="88" rx="25" fill="url(#blue)"/>
+  <rect x="394" y="212" width="50" height="88" rx="25" fill="url(#blue)"/>
+  <rect x="90" y="122" width="332" height="258" rx="118" fill="url(#white)"/>
+  <path d="M150 156c30-18 64-24 104-24" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity="0.95"/>
+  <rect x="124" y="172" width="264" height="168" rx="78" fill="url(#visor)" stroke="#8fa1c4" stroke-width="4"/>
+  <path d="M152 224c8-22 26-34 54-36" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity="0.3"/>
+
+  <!-- yuz -->
+  <g id="eyes"><g filter="url(#glow)">
+    <rect x="182" y="218" width="36" height="54" rx="18" fill="url(#eye)"/>
+    <rect x="294" y="218" width="36" height="54" rx="18" fill="url(#eye)"/>
+    <path d="M230 288c14 17 38 17 52 0" fill="none" stroke="#5fe6d5" stroke-width="9" stroke-linecap="round"/>
+  </g><circle cx="193" cy="233" r="6" fill="#fff"/><circle cx="305" cy="233" r="6" fill="#fff"/></g>
+  
+  <ellipse cx="162" cy="290" rx="13" ry="7" fill="#ffb03a" opacity="0.5"/><ellipse cx="350" cy="290" rx="13" ry="7" fill="#ffb03a" opacity="0.5"/>
+  </g>
+</svg></div>
+</div></div>
+
+<section id="imkoniyatlar"><div class="wrap">
+  <h2 data-t="f0">Kundalik ishlarni bitta suhbatda hal qiladi</h2>
+  <dl>
+    <div><dt data-t="f1">Vazifa va muhim sanalar</dt><dd data-t="f1d">Vazifani yozib qo'yadi, imtihongacha necha kun qolganini aytadi.</dd></div>
+    <div><dt data-t="f2">Konspektdan javob</dt><dd data-t="f2d">Yuklagan hujjatlaringizdan kerakli joyni topib beradi.</dd></div>
+    <div><dt data-t="f3">Ovozli suhbat</dt><dd data-t="f3d">Savolni gapirib berasiz, javobni ovoz chiqarib o'qiydi.</dd></div>
+    <div><dt data-t="f4">Til o'rganish</dt><dd data-t="f4d">Ibora, tarjima va talaffuzni tushuntirib, mashq qildiradi.</dd></div>
+    <div><dt data-t="f5">Yangiliklar va YouTube</dt><dd data-t="f5d">So'nggi xabarlarni ko'rsatadi, kerakli videoni topib ochadi.</dd></div>
+    <div><dt data-t="f6">Kompyuterda yordam</dt><dd data-t="f6d">Dastur yoki saytni sizdan ruxsat olib ochadi.</dd></div>
+  </dl>
+</div></section>
+
+<section id="ornatish" class="install"><div class="wrap">
+  <h2 data-t="i0">Uch qadamda o'rnating</h2>
+  <ol>
+    <li><h3 data-t="i1">Yuklab oling va oching</h3><p data-t="i1d">Windows ogohlantirsa, "More info", keyin "Run anyway" ni bosing: dasturda hali raqamli imzo yo'q.</p></li>
+    <li><h3 data-t="i2">Bepul kalit oling</h3><p data-t="i2d">Zukkobek Google Gemini orqali fikrlaydi. Kalit olish sahifasi dasturning o'zida ochiladi.</p></li>
+    <li><h3 data-t="i3">Savol bering</h3><p data-t="i3d">Vazifa, eslatma va kalitingiz kompyuteringizda saqlanadi. Savollaringiz javob olish uchun Google'ga yuboriladi.</p></li>
+  </ol>
+</div></section>
+
+<section id="platformalar"><div class="wrap">
+  <h2 data-t="p0">Qaysi qurilmada ishlaydi</h2>
+  <table>
+    <tr><th scope="row">Windows</th><td data-t="p1">Windows 10 va 11</td><td><a href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Setup.exe" data-t="get">Yuklash</a></td></tr>
+    <tr><th scope="row">macOS</th><td data-t="p2">Tayyorlanmoqda</td><td data-t="soon">Tez orada</td></tr>
+    <tr><th scope="row">Linux</th><td data-t="p2">Tayyorlanmoqda</td><td data-t="soon">Tez orada</td></tr>
+    <tr><th scope="row" data-t="phone">Telefon</th><td data-t="p2">Tayyorlanmoqda</td><td data-t="soon">Tez orada</td></tr>
+  </table>
+</div></section>
+</main>
+
+<footer><div class="wrap"><span data-t="by">Azizbek Abdiqodirov yaratgan</span><a href="https://github.com/azizbek-170/huggingface-certificate" data-t="code">Kodni GitHub'da ko'rish</a></div></footer>
+
+<script>
+// Har yozuv: [ruscha, inglizcha]. O'zbekchasi sahifaning o'zida.
+const WORDS = {
+  nav1: ["Возможности", "Features"], nav2: ["Установка", "Install"], nav3: ["Платформы", "Platforms"],
+  title: ["Zukkobek, ваш личный ИИ-помощник", "Zukkobek, your personal AI assistant"],
+  lead: ["Ведёт ваши задачи, помогает с учёбой и отвечает голосом. На узбекском, русском и английском.", "Keeps your tasks, helps you study and answers out loud. In Uzbek, Russian and English."],
+  download: ["Скачать для Windows", "Download for Windows"], others: ["Другие устройства", "Other devices"],
+  note: ["Бесплатно, 53 МБ. Windows 10 и 11.", "Free, 53 MB. Windows 10 and 11."],
+  f0: ["Решает повседневные дела в одном разговоре", "Handles everyday things in one chat"],
+  f1: ["Задачи и важные даты", "Tasks and important dates"], f1d: ["Записывает задачи и говорит, сколько дней осталось до экзамена.", "Writes down tasks and tells you how many days are left until an exam."],
+  f2: ["Ответы из конспекта", "Answers from your notes"], f2d: ["Находит нужное место в загруженных документах.", "Finds the right place in the documents you add."],
+  f3: ["Голосовой разговор", "Voice chat"], f3d: ["Вы задаёте вопрос голосом, он читает ответ вслух.", "You ask by speaking, and it reads the answer aloud."],
+  f4: ["Изучение языков", "Language learning"], f4d: ["Объясняет фразы, перевод и произношение и тренирует вас.", "Explains phrases, translation and pronunciation, then practises with you."],
+  f5: ["Новости и YouTube", "News and YouTube"], f5d: ["Показывает свежие новости, находит и открывает нужное видео.", "Shows the latest headlines, and finds and opens the video you need."],
+  f6: ["Помощь на компьютере", "Help on your computer"], f6d: ["Открывает программу или сайт, спросив у вас разрешение.", "Opens an app or a website after asking you."],
+  i0: ["Установите за три шага", "Install in three steps"],
+  i1: ["Скачайте и откройте", "Download and open"], i1d: ["Если Windows предупредит, нажмите «Подробнее», затем «Выполнить в любом случае»: у программы пока нет цифровой подписи.", "If Windows warns you, choose \"More info\", then \"Run anyway\": the app has no digital signature yet."],
+  i2: ["Получите бесплатный ключ", "Get a free key"], i2d: ["Zukkobek думает с помощью Google Gemini. Страница для получения ключа открывается прямо из программы.", "Zukkobek thinks with Google Gemini. The app opens the page where you get the key."],
+  i3: ["Задайте вопрос", "Ask a question"], i3d: ["Задачи, заметки и ключ хранятся на вашем компьютере. Вопросы отправляются в Google, чтобы получить ответ.", "Tasks, notes and your key stay on your computer. Your questions are sent to Google to get an answer."],
+  p0: ["На каких устройствах работает", "Where it runs"], p1: ["Windows 10 и 11", "Windows 10 and 11"], p2: ["В разработке", "In progress"],
+  get: ["Скачать", "Download"], soon: ["Скоро", "Coming soon"], phone: ["Телефон", "Phone"],
+  by: ["Создал Азизбек Абдикодиров", "Created by Azizbek Abdiqodirov"], code: ["Код на GitHub", "See the code on GitHub"],
+};
+const marked = [...document.querySelectorAll("[data-t]")];
+const uzbek = new Map(marked.map((el) => [el, el.textContent]));
+const buttons = document.querySelectorAll("[data-lang]");
+function setLanguage(lang) {
+  const index = { ru: 0, en: 1 }[lang];
+  for (const el of marked) el.textContent = index === undefined ? uzbek.get(el) : WORDS[el.dataset.t][index];
+  for (const button of buttons) button.setAttribute("aria-pressed", button.dataset.lang === lang);
+  document.documentElement.lang = lang;
+  document.title = document.querySelector("h1").textContent;
+}
+for (const button of buttons) button.onclick = () => { localStorage.lang = button.dataset.lang; setLanguage(button.dataset.lang); };
+setLanguage(localStorage.lang || "uz");
+
+// Robotning ko'zi sichqonchaga qaraydi
+const eyes = document.querySelector("#eyes");
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  addEventListener("pointermove", (event) => {
+    const box = eyes.ownerSVGElement.getBoundingClientRect();
+    const x = (event.clientX - box.left - box.width / 2) / innerWidth;
+    const y = (event.clientY - box.top - box.height * 0.4) / innerHeight;
+    eyes.style.transform = `translate(${Math.max(-1, Math.min(1, x * 2)) * 20}px, ${Math.max(-1, Math.min(1, y * 2)) * 12}px)`;
+  });
+}
+</script>
+</body>
+</html>

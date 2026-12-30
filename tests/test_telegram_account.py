@@ -97,13 +97,12 @@ def test_not_connected_account_says_what_to_do(tmp_path):
 def test_screen_picture_is_sent_once_and_removed():
     seen, paths, waits = [], [], []
 
-    def fake_run(command, **options):
-        path = Path(command[-1].split("$bmp.Save('")[1].split("'")[0])
+    def fake_shoot(path):
         path.write_bytes(b"png")
         paths.append(path)
 
     pc = computer.ComputerTools(
-        run=fake_run, see=lambda q, png: seen.append((q, png)) or "Brauzer", wait=waits.append
+        shoot=fake_shoot, see=lambda q, png: seen.append((q, png)) or "Brauzer", wait=waits.append
     )
     assert pc.look_at_screen("Nima bor?") == "Brauzer"
     assert seen == [("Nima bor?", b"png")] and waits == [computer.LOOK_DELAY]

@@ -77,7 +77,10 @@ def test_prompt_names_azizbek_only_as_the_creator():
 
 def test_installed_data_is_outside_the_program(tmp_path):
     code = "import sys; sys.frozen=True; import paths; print(paths.DATA, paths.ENV_FILE, sep='|')"
-    env = os.environ | {"LOCALAPPDATA": str(tmp_path)}
+    # Uch tizimning uy papkasi ham vaqtinchalik papkaga qaratiladi.
+    env = os.environ | {"LOCALAPPDATA": str(tmp_path), "HOME": str(tmp_path)}
+    env.pop("XDG_DATA_HOME", None)
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env, capture_output=True, text=True)
-    home = tmp_path / "Zukkobek"
-    assert out.stdout.strip() == f"{home / 'data'}|{home / '.env'}"
+    data, env_file = map(Path, out.stdout.strip().split("|"))
+    assert tmp_path in data.parents and data.parent.name.lower() == "zukkobek"
+    assert env_file == data.parent / ".env"
