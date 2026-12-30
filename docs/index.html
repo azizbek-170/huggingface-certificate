@@ -49,7 +49,6 @@ h1 { max-width: 640px; font-size: clamp(36px, 4.4vw, 62px); font-weight: 700; }
 .button svg { width: 18px; height: 18px; fill: currentColor; }
 .button.dark { background: #182248d9; color: var(--ivory); border: 1px solid var(--line); }
 .button.dark:hover { background: #232f5f; }
-.button small { font-size: 14px; color: var(--soft); font-weight: 400; }
 .button.small { min-height: 46px; padding: 0 18px; font-size: 16px; background: none; color: var(--ivory); border: 1px solid var(--line); }
 .button.small:hover { border-color: var(--amber); background: none; }
 .all { display: inline-block; margin-top: 22px; padding: 8px 0; color: var(--ivory); }
@@ -73,7 +72,8 @@ th, td { text-align: left; padding: 20px 16px 20px 0; border-top: 1px solid var(
 th { font-weight: 600; font-size: 20px; }
 td { color: var(--soft); }
 td:last-child { text-align: right; padding-right: 0; white-space: nowrap; }
-td a { color: var(--amber); font-weight: 600; }
+td a { display: inline-block; padding: 10px 0; color: var(--amber); font-weight: 600; }
+td a + a { margin-left: 20px; }
 footer { border-top: 1px solid var(--line); padding: 32px 0; color: var(--soft); }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: space-between; }
 
@@ -91,6 +91,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: 
   header .button { display: none; }
   section { padding: 64px 0; }
   dl, .install ol { grid-template-columns: 1fr; }
+  tr { display: grid; padding: 20px 0; border-top: 1px solid var(--line); }
+  th, td { padding: 0; border: 0; }
+  td:last-child { text-align: left; }
 }
 @media (max-width: 420px) { .brand span { display: none; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -191,9 +194,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: 
     <h1 data-t="title">Zukkobek, sizning shaxsiy agentingiz</h1>
     <p data-t="lead">Vazifalaringizni yuritadi, darsda yordam beradi va savolga ovoz bilan javob qaytaradi. O'zbek, rus va ingliz tilida.</p>
     <div class="actions">
-      <a class="button" href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Setup.exe"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h8v8H0zM10 0h8v8h-8zM0 10h8v8H0zM10 10h8v8h-8z"/></svg><span data-t="download">Windows uchun yuklash</span></a>
-      <a class="button dark" href="#platformalar">macOS <small data-t="soon">Tez orada</small></a>
-      <a class="button dark" href="#platformalar">Linux <small data-t="soon">Tez orada</small></a>
+      <a class="button" id="windows" href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Setup.exe"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h8v8H0zM10 0h8v8h-8zM0 10h8v8H0zM10 10h8v8h-8z"/></svg><span data-t="download">Windows uchun yuklash</span></a>
+      <a class="button dark" id="phone" href="app/#ornatish" data-t="onPhone">Telefonda ochish</a>
+      <a class="button dark" href="#platformalar">macOS</a>
+      <a class="button dark" href="#platformalar">Linux</a>
     </div>
     <a class="all" href="#platformalar" data-t="others">Barcha platformalar</a>
   </div></div>
@@ -224,9 +228,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 32px; justify-content: 
   <h2 data-t="p0">Qaysi qurilmada ishlaydi</h2>
   <table>
     <tr><th scope="row">Windows</th><td data-t="p1">Windows 10 va 11</td><td><a href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Setup.exe" data-t="get">Yuklash</a></td></tr>
-    <tr><th scope="row">macOS</th><td data-t="p2">Tayyorlanmoqda</td><td data-t="soon">Tez orada</td></tr>
-    <tr><th scope="row">Linux</th><td data-t="p2">Tayyorlanmoqda</td><td data-t="soon">Tez orada</td></tr>
-    <tr><th scope="row" data-t="phone">Telefon</th><td data-t="p2">Tayyorlanmoqda</td><td data-t="soon">Tez orada</td></tr>
+    <tr><th scope="row">macOS</th><td data-t="pMac">Apple chipli Mac (M1 va undan yangi). Birinchi ochishda Privacy &amp; Security sozlamasidan ruxsat berasiz.</td><td><a href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Mac.dmg" data-t="get">Yuklash</a></td></tr>
+    <tr><th scope="row">Linux</th><td data-t="pLinux">Ubuntu va Debian uchun .deb, boshqalariga .tar.gz</td><td><a href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Linux.deb">.deb</a><a href="https://github.com/azizbek-170/huggingface-certificate/releases/latest/download/Zukkobek-Linux.tar.gz">.tar.gz</a></td></tr>
+    <tr><th scope="row" data-t="phone">Telefon</th><td data-t="pPhone">Android va iPhone. Brauzerda ochib, bosh ekranga qo'shasiz. Suhbat, vazifa va eslatmalar bor, ovoz hozircha yo'q.</td><td><a href="app/#ornatish" data-t="openApp">Ochish</a></td></tr>
   </table>
 </div></section>
 </main>
@@ -251,8 +255,12 @@ const WORDS = {
   i1: ["Скачайте и откройте", "Download and open"], i1d: ["Если Windows предупредит, нажмите «Подробнее», затем «Выполнить в любом случае»: у программы пока нет цифровой подписи.", "If Windows warns you, choose \"More info\", then \"Run anyway\": the app has no digital signature yet."],
   i2: ["Получите бесплатный ключ", "Get a free key"], i2d: ["Zukkobek думает с помощью Google Gemini. Страница для получения ключа открывается прямо из программы.", "Zukkobek thinks with Google Gemini. The app opens the page where you get the key."],
   i3: ["Задайте вопрос", "Ask a question"], i3d: ["Задачи, заметки и ключ хранятся на вашем компьютере. Вопросы отправляются в Google, чтобы получить ответ.", "Tasks, notes and your key stay on your computer. Your questions are sent to Google to get an answer."],
-  p0: ["На каких устройствах работает", "Where it runs"], p1: ["Windows 10 и 11", "Windows 10 and 11"], p2: ["В разработке", "In progress"],
-  get: ["Скачать", "Download"], soon: ["Скоро", "Coming soon"], phone: ["Телефон", "Phone"],
+  p0: ["На каких устройствах работает", "Where it runs"], p1: ["Windows 10 и 11", "Windows 10 and 11"],
+  pMac: ["Mac с чипом Apple (M1 и новее). При первом запуске нужно разрешение в «Конфиденциальность и безопасность».", "Macs with an Apple chip (M1 or later). The first time, allow it in Privacy & Security."],
+  pLinux: [".deb для Ubuntu и Debian, .tar.gz для остальных", ".deb for Ubuntu and Debian, .tar.gz for the rest"],
+  pPhone: ["Android и iPhone. Откройте в браузере и добавьте на главный экран. Есть чат, задачи и заметки, голоса пока нет.", "Android and iPhone. Open it in the browser and add it to your home screen. It has chat, tasks and notes, but no voice yet."],
+  onPhone: ["Открыть на телефоне", "Open on your phone"], openApp: ["Открыть", "Open"],
+  get: ["Скачать", "Download"], phone: ["Телефон", "Phone"],
   by: ["Создал Азизбек Абдикодиров", "Created by Azizbek Abdiqodirov"], code: ["Код на GitHub", "See the code on GitHub"],
 };
 const marked = [...document.querySelectorAll("[data-t]")];
@@ -267,6 +275,14 @@ function setLanguage(lang) {
 }
 for (const button of buttons) button.onclick = () => { localStorage.lang = button.dataset.lang; setLanguage(button.dataset.lang); };
 setLanguage(localStorage.lang || "uz");
+
+// Telefonda birinchi tugma telefon versiyasini ochadi, kompyuterda Windows dasturini yuklaydi.
+if (/Android|iPhone|iPad|iPod/.test(navigator.userAgent)) {
+  const [phone, windows] = [document.querySelector("#phone"), document.querySelector("#windows")];
+  windows.before(phone);
+  phone.classList.remove("dark");
+  windows.classList.add("dark");
+}
 
 // 3D robot. Qurilma 3D chiza olmasa, oddiy rasmi ko'rinadi.
 import("./robot3d.js").then((robot) => robot.start(document.querySelector("#robot"))).catch((error) => {

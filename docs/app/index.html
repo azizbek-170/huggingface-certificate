@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Zukkobek</title>
+<meta name="description" content="Zukkobek telefoningizda: suhbat, vazifalar va eslatmalar.">
+<meta name="theme-color" content="#0a1029">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Zukkobek">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="" width="40" height="40">
+  <h1>Zukkobek</h1>
+  <div class="langs" role="group" aria-label="Til / Язык / Language">
+    <button data-lang="uz">UZ</button><button data-lang="ru">RU</button><button data-lang="en">EN</button>
+  </div>
+</header>
+
+<main>
+  <section id="chat">
+    <div id="messages" aria-live="polite"></div>
+    <form id="ask">
+      <textarea id="question" rows="1" maxlength="4000" data-hint="askHint" enterkeyhint="send"></textarea>
+      <button class="main" id="send" data-t="send"></button>
+    </form>
+  </section>
+
+  <section id="tasks" hidden>
+    <h2 data-t="tasks"></h2>
+    <form id="add-task">
+      <input id="task-text" maxlength="1000" required data-hint="taskHint">
+      <label><span data-t="due"></span><input type="date" id="task-due"></label>
+      <button class="main" data-t="add"></button>
+    </form>
+    <ul id="task-list"></ul>
+  </section>
+
+  <section id="notes" hidden>
+    <h2 data-t="notes"></h2>
+    <form id="add-note">
+      <textarea id="note-text" rows="2" maxlength="1000" required data-hint="noteHint"></textarea>
+      <button class="main" data-t="save"></button>
+    </form>
+    <ul id="note-list"></ul>
+  </section>
+
+  <section id="settings" hidden>
+    <h2 data-t="settings"></h2>
+    <div class="block" id="install">
+      <h3 data-t="installTitle"></h3>
+      <p id="install-help"></p>
+      <button class="main" id="install-button" data-t="installButton" hidden></button>
+    </div>
+    <form class="block" id="key-form">
+      <h3 data-t="keyTitle"></h3>
+      <p data-t="keyHelp"></p>
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" data-t="keyLink"></a>
+      <label><span data-t="keyLabel"></span><input type="password" id="key" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <button class="main" id="key-save" data-t="keySave"></button>
+      <p id="key-state" role="status"></p>
+    </form>
+    <form class="block" id="name-form">
+      <h3 data-t="nameTitle"></h3>
+      <label><span data-t="nameLabel"></span><input id="name" maxlength="60" autocomplete="given-name"></label>
+      <button data-t="save"></button>
+      <p id="name-state" role="status"></p>
+    </form>
+    <div class="block">
+      <h3 data-t="dataTitle"></h3>
+      <p data-t="dataHelp"></p>
+      <button id="clear-chat" data-t="clearChat"></button>
+      <button id="clear-key" data-t="clearKey"></button>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="chat" data-t="chat"></button>
+  <button data-tab="tasks" data-t="tasks"></button>
+  <button data-tab="notes" data-t="notes"></button>
+  <button data-tab="settings" data-t="settings"></button>
+</nav>
+
+<dialog id="confirm">
+  <p id="confirm-question"></p>
+  <p id="confirm-text"></p>
+  <form method="dialog"><button value="no" data-t="cancel"></button><button value="yes" class="main" data-t="remove"></button></form>
+</dialog>
+</body>
+</html>

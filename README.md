@@ -204,6 +204,12 @@ The installed program needs no Python. Its data and keys are kept outside the pr
 
 Then compile `installer\zukkobek.iss` with [Inno Setup 7](https://jrsoftware.org/isinfo.php). The result is `installer\Output\Zukkobek-Setup.exe`. Sending messages from your own Telegram account is not available in the installed program yet.
 
+### Phone
+
+`docs/app/` is a small version for Android and iPhone that installs from the browser: open <https://zukkobek-agent.vercel.app/app/> and add it to the home screen. It has the same agent loop, written in JavaScript (`core.js`), with tasks, notes, day counting and a calculator. It runs without a server: the phone talks to Gemini directly with the user's own key, and tasks, notes and the key stay on the phone. It has no voice, documents, news or timed reminders, and it does not sync with the computer.
+
+Tests: `node --test tests/phone.test.mjs` (also run by `pytest` when Node.js is installed).
+
 ### macOS and Linux
 
 Run the **Dasturlarni yig'ish** workflow on the repository's Actions page. It runs the tests, builds the program for all three systems, opens it once and keeps the results under Artifacts. Enter a release name such as `v1.2.0` to attach the files to that release as well:
