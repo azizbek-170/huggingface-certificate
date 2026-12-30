@@ -16,30 +16,40 @@ import sqlite3
 import sys
 import threading
 import urllib.request
-import webbrowser
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from dotenv import dotenv_values
+from dotenv import dotenv_values, set_key
 
 import autostart
 import backup
 import news
 from agent import Agent
 from history import dump_turn, load_chat, split_turns
+from i18n import has_right_letters, translate, words
 from documents import MAX_FILE_SIZE, DocumentError, read_document
 from settings import VOICES, SettingsError, load_settings, save_settings, style_prompt
-from llm import LLM, LLMError, LLMReply, Message, ToolResults, create_llm
+from desktop import is_first, open_window, show_error, use_log_file
+from llm import (
+    DEFAULT_MODELS,
+    KEYS,
+    LLM,
+    LLMError,
+    LLMReply,
+    Message,
+    ToolResults,
+    UserMessage,
+    create_llm,
+)
 from main import (
-    DATA,
-    ROOT,
     build_system_prompt,
     load_profile,
     parse_important_dates,
 )
+from paths import DATA, ENV_FILE, INSTALLED, ROOT
 from storage import Storage
 from tools import ToolError, build_tools, check_iso_date, current_context, deny, now, run_tool, today
 from telegram_account import TelegramAccount
@@ -50,7 +60,7 @@ from voice.local import VoiceError, make_speech, original_speech, warm_up
 from voice.pronounce import speech_text, split_languages
 
 WEB = ROOT / "web"
-PORT = 8020
+PORT = 8040 if INSTALLED else 8020  # ikkalasi birga ochilsa ham aralashmaydi
 TELEGRAM_RETRY = 30  # soniya: internet bo'lmasa, shuncha kutib qayta uriniladi
 TELEGRAM_LOCK_PORT = 47291  # faqat bitta jarayon Telegram botini ushlab turadi
 MAX_BODY = MAX_FILE_SIZE * 4 // 3 + 10_000  # base64 faylni uchdan birga kattalashtiradi
@@ -60,6 +70,7 @@ CONFIRM_SECONDS = 120  # shu vaqtda javob bo'lmasa, ruxsat yo'q deb hisoblanadi
 FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/lang.js": ("tarjima.json", "text/javascript; charset=utf-8"),  # tanlangan til lug'ati
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
     "/robot.svg": ("robot.svg", "image/svg+xml"),
@@ -105,10 +116,13 @@ class App:
         storage: Storage,
         folder: Path,
         account: TelegramAccount | None = None,
+        env_file: Path | None = None,
     ):
         self.llm = llm
         self.storage = storage
         self.folder = folder  # profile.md turadigan papka
+        self.env_file = env_file or folder / ".env"  # oynada kiritilgan kalit shu yerga yoziladi
+        self.closed = threading.Event()  # "Zukkobekni yopish" bosildi
         self.voice_key = ""  # GEMINI_API_KEY bo'lsa, javoblarni Gemini ovozi o'qiydi
         self.telegram_on = False  # start_telegram ishga tushirganda True bo'ladi
         self.bot_name = ""  # masalan @mening_botim
@@ -122,36 +136,59 @@ class App:
 
     def system_prompt(self) -> str:
         """Qoidalar, profil va tanlangan muomala uslubi."""
-        style = style_prompt(load_settings(self.folder)["style"])
-        return build_system_prompt(load_profile(self.folder)) + style
+        settings = load_settings(self.folder)
+        prompt = build_system_prompt(load_profile(self.folder), settings["name"], settings["lang"])
+        return prompt + style_prompt(settings["style"])
+
+    @property
+    def lang(self) -> str:
+        return load_settings(self.folder)["lang"]
+
+    def translate(self, text: str) -> str:
+        """Dastur xabarini foydalanuvchi tanlagan tilga o'giradi."""
+        return translate(text, self.lang)
+
+    def is_readable(self, text: str) -> bool:
+        return has_right_letters(text, self.lang)
+
+    def set_language(self, lang: str) -> None:
+        """Oyna, javoblar, ovoz va yangiliklar tilini almashtiradi. Suhbat saqlanib qoladi."""
+        settings = load_settings(self.folder)
+        self.save_settings(settings["voice"], settings["style"], lang=lang)
 
     def new_chat(self) -> None:
+        news.use_language(self.lang)
         self.agent = Agent(
             self.llm,
             self.tools,
             self.system_prompt(),
             self.ask_permission,
             context=self.context,
+            translate=self.translate,
+            ready_answers=self.lang == "uz",
+            is_readable=self.is_readable,
         )
         self.agent.messages = load_chat(self.storage, "oyna")  # saqlangan suhbat davom etadi
 
     def context(self) -> str:
         """Har savolda LLM ko'radigan ma'lumot, Telegram holati bilan."""
         bot = (
-            f"sening Telegram boting {self.bot_name} ishlayapti, Azizbek telefonidan "
-            "ham sen bilan shu bot orqali gaplashadi. Bot faqat Azizbekka javob beradi"
+            f"sening Telegram boting {self.bot_name} ishlayapti, foydalanuvchi telefonidan "
+            "ham sen bilan shu bot orqali gaplashadi. Bot faqat unga javob beradi"
             if self.telegram_on
             else "bu oynada Telegram bot ishlamayapti"
         )
         account = (
             "ulangan, send_telegram kontaktlarga yozadi"
             if self.account.ready
+            else "bu versiyada ulab bo'lmaydi"
+            if INSTALLED
             else "hali ulanmagan. Xabar yozish so'ralsa, terminalda "
             "`python telegram_account.py` ni bir marta ishga tushirish kerakligini ayt"
         )
         return (
             f"{current_context(self.storage)}\n\n"
-            f"Telegram bot: {bot}.\nAzizbekning Telegram akkaunti: {account}."
+            f"Telegram bot: {bot}.\nFoydalanuvchining Telegram akkaunti: {account}."
         )
 
     # ----- Suhbat -----
@@ -180,8 +217,7 @@ class App:
             for turn in split_turns(load_chat(self.storage, "oyna"))
         ]
 
-    @staticmethod
-    def _steps(turn: list[Message]) -> list[dict[str, Any]]:
+    def _steps(self, turn: list[Message]) -> list[dict[str, Any]]:
         """Shu javob uchun bajarilgan amallar va ularning natijalari."""
         steps: list[dict[str, Any]] = []
         calls: dict[str, Any] = {}
@@ -194,7 +230,7 @@ class App:
                         {
                             "tool": r.name,
                             "arguments": calls.get(r.call_id),
-                            "result": r.content,
+                            "result": self.translate(r.content),
                             "failed": r.is_error,
                         }
                     )
@@ -204,7 +240,7 @@ class App:
         """Savolni oynaga chiqaradi va tugma bosilishini kutadi."""
         self.allowed = False
         self.answered.clear()
-        self.question = {"id": secrets.token_hex(8), "text": question}
+        self.question = {"id": secrets.token_hex(8), "text": self.translate(question)}
         try:
             return self.answered.wait(CONFIRM_SECONDS) and self.allowed
         finally:
@@ -250,6 +286,7 @@ class App:
             "settings": load_settings(self.folder),
             "voices": list(VOICES),
             "connections": self.connections(),
+            "installed": INSTALLED,
             "autostart": autostart.is_on(),
             "backup": (backup.list_backups(self.folder) or [""])[-1],
         }
@@ -263,11 +300,46 @@ class App:
             "account": self.account.ready,
         }
 
-    def save_settings(self, voice: str, style: str) -> None:
+    def connect(self, provider: str, key: str, name: str | None = None) -> None:
+        """Oynada kiritilgan kalitni sinaydi va .env ga yozadi. Kalit qaytarib ko'rsatilmaydi."""
+        if provider not in KEYS:
+            raise AppError("AI xizmatini ro'yxatdan tanlang.")
+        key = key.strip()
+        if not re.fullmatch(r"[A-Za-z0-9._-]{20,300}", key) or not key.startswith(KEYS[provider][1]):
+            raise AppError("Bu kalitga o'xshamaydi. Uni to'liq, bo'sh joysiz nusxalang.")
         if not self.busy.acquire(blocking=False):
             raise AppError("Avval javob tugashini kuting.")
         try:
-            save_settings(self.folder, voice, style)
+            new = {
+                "LLM_PROVIDER": provider,
+                "LLM_MODEL": DEFAULT_MODELS[provider],
+                KEYS[provider][0]: key,
+            }
+            llm = create_llm(new)
+            llm.chat("Bitta so'z bilan javob ber.", [UserMessage("Salom")], [])
+            if name is not None:
+                settings = load_settings(self.folder)
+                save_settings(self.folder, settings["voice"], settings["style"], name)
+            self.env_file.parent.mkdir(parents=True, exist_ok=True)
+            for field, value in new.items():
+                set_key(self.env_file, field, value)
+            if provider == "gemini":
+                self.voice_key = key
+            self.llm = llm
+            self.tools = build_tools(self.storage, getattr(llm, "see", None), self.account)
+            self.new_chat()
+        except (LLMError, SettingsError) as error:
+            raise AppError(str(error)) from error
+        finally:
+            self.busy.release()
+
+    def save_settings(
+        self, voice: str, style: str, name: str | None = None, lang: str | None = None
+    ) -> None:
+        if not self.busy.acquire(blocking=False):
+            raise AppError("Avval javob tugashini kuting.")
+        try:
+            save_settings(self.folder, voice, style, name, lang)
             self.new_chat()
         except SettingsError as error:
             raise AppError(str(error)) from error
@@ -349,7 +421,7 @@ class App:
 
     def speech_parts(self, text: str) -> list[tuple[str, str]]:
         """O'qiladigan bo'laklar. Tuzatilgan talaffuzlar ham hisobga olinadi."""
-        return split_languages(text, self.learned_words())
+        return split_languages(text, self.learned_words(), self.lang)
 
     def learned_words(self) -> dict[str, str]:
         learned = self.storage.list_corrections("talaffuz")
@@ -357,7 +429,7 @@ class App:
 
     def speech_stream(self, text: str) -> Iterator[bytes]:
         """Gemini ovozi. Bo'sh bo'lsa, oyna kompyuterdagi ovozlarga o'tadi."""
-        text = speech_text(text, self.learned_words())
+        text = speech_text(text, self.learned_words(), self.lang)
         if self.voice_key and text and self.own_voice() is None:
             try:
                 yield from read_aloud(text, self.voice_key, load_settings(self.folder)["voice"])
@@ -439,7 +511,21 @@ class App:
             case "/api/profile":
                 return self.save_profile(str(body["text"]))
             case "/api/settings":
-                return self.save_settings(str(body["voice"]), str(body.get("style", "")))
+                name = body.get("name")
+                return self.save_settings(
+                    str(body["voice"]),
+                    str(body.get("style", "")),
+                    None if name is None else str(name),
+                )
+            case "/api/language":
+                return self.set_language(str(body["lang"]))
+            case "/api/connect":
+                name = body.get("name")
+                return self.connect(
+                    str(body["provider"]), str(body["key"]), None if name is None else str(name)
+                )
+            case "/api/quit":
+                return self.closed.set()
             case "/api/speech":
                 return self.speech(str(body["lang"]), str(body["text"]))
             case "/api/speech/parts":
@@ -475,9 +561,13 @@ class Handler(BaseHTTPRequestHandler):
         if path not in FILES:
             return self._send(404, b"", "text/plain")
         name, kind = FILES[path]
+        if path == "/lang.js":
+            text = json.dumps(words(self.server.app.lang), ensure_ascii=False)
+            return self._send(200, f"const WORDS = {text};".encode(), kind)
         data = (WEB / name).read_bytes()
         if name == "index.html":
             data = data.replace(b"{{TOKEN}}", self.server.token.encode())
+            data = data.replace(b"{{LANG}}", self.server.app.lang.encode())
         self._send(200, data, kind)
 
     def do_POST(self) -> None:
@@ -485,7 +575,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in self.server.hosts or not (
             secrets.compare_digest(token.encode(), self.server.token.encode())
         ):
-            return self._json(403, {"error": "Sahifani yangilang."})
+            return self._error(403, "Sahifani yangilang.")
         try:
             size = int(self.headers.get("Content-Length") or 0)
             if not 0 <= size <= MAX_BODY:
@@ -505,14 +595,15 @@ class Handler(BaseHTTPRequestHandler):
             my_voice.RecordingError,
             autostart.AutostartError,
         ) as error:
-            self._json(400, {"error": str(error)})
+            self._error(400, str(error))
         except (KeyError, ValueError, TypeError, binascii.Error):
-            self._json(400, {"error": "So'rov noto'g'ri."})
+            self._error(400, "So'rov noto'g'ri.")
         except ConnectionError:
             pass  # sahifa yopilgan: javobni kutayotgan odam yo'q
         except Exception as error:  # masalan, disk to'lgan yoki baza band
             print(f"Kutilmagan xato ({self.path}): {type(error).__name__}: {error}")
-            self._json(500, {"error": "Kutilmagan xato bo'ldi. Tafsiloti terminal oynasida."})
+            place = "zukkobek.log" if INSTALLED else "terminal"
+            self._error(500, f"Kutilmagan xato bo'ldi. Tafsiloti: {place}.")
 
     def _stream(self, pieces: Iterator[bytes]) -> None:
         """Ovozni kelishi bilan yuboradi. Uzunligi oldindan noma'lum."""
@@ -530,6 +621,9 @@ class Handler(BaseHTTPRequestHandler):
             print(f"Ovoz uzildi: {type(error).__name__}")
         finally:
             pieces.close()  # Google bilan aloqa ham uziladi
+
+    def _error(self, status: int, text: str) -> None:
+        self._json(status, {"error": self.server.app.translate(text)})
 
     def _json(self, status: int, value: Any) -> None:
         data = json.dumps(value, ensure_ascii=False).encode()
@@ -582,8 +676,10 @@ def start_telegram(env: Mapping[str, str | None], app: App) -> bool:
         app.tools,
         app.system_prompt(),
         deny,
+        translate=app.translate,
+        is_readable=app.is_readable,
         context=lambda: app.context()
-        + "\nHozir Azizbek telefondan yozyapti: tasdiq so'raydigan amallar (xabar yuborish, "
+        + "\nHozir foydalanuvchi telefondan yozyapti: tasdiq so'raydigan amallar (xabar yuborish, "
         "ekranga qarash, o'chirish, ilova ochish, qoida saqlash) faqat kompyuterdagi oynada bajariladi.",
     )
     agent.messages = load_chat(app.storage, "telegram")
@@ -592,7 +688,9 @@ def start_telegram(env: Mapping[str, str | None], app: App) -> bool:
     def answer(text: str) -> str:
         with lock:
             start = len(agent.messages)
-            agent.system = app.system_prompt()  # Sozlamalardagi o'zgarish darrov ishlasin
+            # Sozlamalardagi o'zgarish (kalit, ism, uslub) darrov ishlasin.
+            agent.llm, agent.tools, agent.system = app.llm, app.tools, app.system_prompt()
+            agent.ready_answers = app.lang == "uz"
             reply = agent.ask(text.strip())
             app.storage.add_turn("telegram", dump_turn(agent.messages[start:]))
             return reply
@@ -602,12 +700,12 @@ def start_telegram(env: Mapping[str, str | None], app: App) -> bool:
             app.storage.clear_turns("telegram")
             agent.messages = []
 
-    bot = TelegramBot(token, int(owner), answer, reset=reset)
+    bot = TelegramBot(token, int(owner), answer, reset=reset, translate=app.translate)
 
     def remind() -> None:
         while True:
             try:
-                send_due_reminders(app.storage, lambda text: bot.send(int(owner), text), now)
+                send_due_reminders(app.storage, lambda text: bot.send(int(owner), app.translate(text)), now)
             except Exception:
                 pass  # tarmoq uzilsa, keyingi urinishda yana yuboriladi
             threading.Event().wait(30)
@@ -657,7 +755,22 @@ def is_open(port: int) -> bool:
         return False
 
 
+def show_open_window() -> None:
+    """Dastur ikkinchi marta bosildi: ishlab turganining oynasini ochadi."""
+    for _ in range(10):  # birinchisi hali ishga tushayotgan bo'lishi mumkin
+        for port in range(PORT, PORT + 3):
+            if is_open(port):
+                return open_window(f"http://127.0.0.1:{port}")
+        threading.Event().wait(1)
+    show_error("Zukkobek ochilyapti, lekin javob bermayapti. Birozdan keyin yana urinib ko'ring.")
+
+
 def main() -> int:
+    if INSTALLED:
+        if not is_first():
+            show_open_window()
+            return 0
+        use_log_file()
     parser = argparse.ArgumentParser(description="Zukkobek: brauzer oynasi")
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument(
@@ -675,14 +788,14 @@ def main() -> int:
         url = f"http://127.0.0.1:{args.port}"
         print(f"Zukkobek allaqachon ochiq: {url}\nQayta ishga tushirish uchun avval uning terminal oynasini yoping.")
         if not args.no_browser:
-            webbrowser.open(url)
+            open_window(url)
         return 0
 
-    env = dotenv_values(ROOT / ".env")
+    env = dotenv_values(ENV_FILE)
     try:
         dates = parse_important_dates(env.get("IMPORTANT_DATES") or "")
     except ValueError as error:
-        print(f"Sozlamada xato: {error}")
+        show_error(f"Sozlamada xato: {error}")
         return 1
     try:
         llm: LLM = create_llm(env)
@@ -693,15 +806,15 @@ def main() -> int:
     try:
         storage = Storage(DATA / "agent.db")
     except sqlite3.DatabaseError as error:
-        print(f"Baza ochilmadi: {error}\nZaxira nusxalar ro'yxati: python backup.py")
+        show_error(f"Baza ochilmadi: {error}\nZaxira nusxalar: {DATA / 'zaxira'}")
         return 1
     storage.import_dates(dates)
     try:
-        app = App(llm, storage, DATA, TelegramAccount.from_env(env))
+        app = App(llm, storage, DATA, TelegramAccount.from_env(env), ENV_FILE)
         app.voice_key = (env.get("GEMINI_API_KEY") or "").strip()
         telegram = start_telegram(env, app)
     except OSError:
-        print("Telegram yoki ma'lumotlar bilan xato bo'ldi.")
+        show_error("Telegram yoki ma'lumotlar bilan xato bo'ldi.")
         storage.close()
         return 1
 
@@ -731,17 +844,19 @@ def main() -> int:
         except OSError:
             continue
     if server is None:
-        print(f"{args.port}–{args.port + 9} portlari band. Boshqa dasturlarni yoping yoki --port bilan boshqa raqam bering.")
+        show_error(f"{args.port}–{args.port + 9} portlari band. Boshqa dasturlarni yoping yoki --port bilan boshqa raqam bering.")
         storage.close()
         return 1
 
     url = f"http://127.0.0.1:{server.server_port}"
     print(f"Zukkobek oynasi: {url}\nTo'xtatish uchun Ctrl+C ni bosing.")
     # Gemini ovozi bo'lsa, og'ir modellar faqat zaxira: xotirani band qilmaymiz.
-    if not app.voice_key or app.own_voice():
+    # O'rnatilgan dasturda 500 MB so'ramasdan yuklanmaydi: birinchi ovozda yuklanadi.
+    if (not app.voice_key and not INSTALLED) or app.own_voice():
         threading.Thread(target=warm_up, args=(app.own_voice(),), daemon=True).start()
     if not args.no_browser:
-        webbrowser.open(url)
+        open_window(url)
+    threading.Thread(target=lambda: (app.closed.wait(), server.shutdown()), daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

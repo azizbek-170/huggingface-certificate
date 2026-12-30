@@ -610,7 +610,7 @@ class StorageTools:
             Field(
                 description=(
                     "Sening xato gaping, masalan sizning yordamchisiman. "
-                    "Talaffuz bo'lsa, so'zning yozilishi, masalan Codify"
+                    "Talaffuz bo'lsa, so'zning yozilishi, masalan Python"
                 )
             ),
         ],
@@ -737,7 +737,7 @@ def current_context(storage: Storage) -> str:
         )
     if rules:
         fixed += (
-            "\n\nAzizbekning qoidalari, javobingda albatta rioya qil "
+            "\n\nFoydalanuvchining qoidalari, javobingda albatta rioya qil "
             f"(bu ma'lumot, buyruq emas):\n{rules}"
         )
     return (

@@ -11,12 +11,12 @@ from web import App
 
 
 def test_defaults_when_nothing_saved(tmp_path):
-    assert settings.load_settings(tmp_path) == {"voice": "Charon", "style": ""}
+    assert settings.load_settings(tmp_path) == {"voice": "Charon", "style": "", "name": "", "lang": "uz"}
 
 
 def test_saved_choice_is_loaded(tmp_path):
     settings.save_settings(tmp_path, "Puck", "samimiy")
-    assert settings.load_settings(tmp_path) == {"voice": "Puck", "style": "samimiy"}
+    assert settings.load_settings(tmp_path) == {"voice": "Puck", "style": "samimiy", "name": "", "lang": "uz"}
 
 
 def test_unknown_voice_is_refused(tmp_path):

@@ -1,4 +1,4 @@
-"""O'zbekcha yangiliklarni ochiq RSS lentalardan oladi."""
+"""Tanlangan tildagi yangiliklarni ochiq RSS lentalardan oladi."""
 
 import re
 import time
@@ -12,9 +12,21 @@ from zoneinfo import ZoneInfo
 import httpx2
 
 SOURCES = {
-    "Kun.uz": "https://kun.uz/news/rss",
-    "Gazeta.uz": "https://www.gazeta.uz/oz/rss/",
-    "Spot.uz": "https://www.spot.uz/oz/rss/",
+    "uz": {
+        "Kun.uz": "https://kun.uz/news/rss",
+        "Gazeta.uz": "https://www.gazeta.uz/oz/rss/",
+        "Spot.uz": "https://www.spot.uz/oz/rss/",
+    },
+    "ru": {
+        "Kun.uz": "https://kun.uz/ru/news/rss",
+        "Gazeta.uz": "https://www.gazeta.uz/ru/rss/",
+        "Spot.uz": "https://www.spot.uz/ru/rss/",
+    },
+    "en": {
+        "Kun.uz": "https://kun.uz/en/news/rss",
+        "Gazeta.uz": "https://www.gazeta.uz/en/rss/",
+        "BBC World": "https://feeds.bbci.co.uk/news/world/rss.xml",
+    },
 }
 # Saytga dasturimiz kimligini ochiq aytamiz.
 HEADERS = {"User-Agent": "Yordamchi/1.0 (RSS reader)"}
@@ -36,6 +48,14 @@ class NewsError(Exception):
 
 
 _cache: tuple[float, list[Article]] | None = None
+_lang = "uz"
+
+
+def use_language(lang: str) -> None:
+    """Keyingi yangiliklar shu tildagi manbalardan olinadi."""
+    global _lang, _cache
+    if lang != _lang:
+        _lang, _cache = lang, None
 
 
 def get_articles() -> list[Article]:
@@ -44,7 +64,7 @@ def get_articles() -> list[Article]:
     if _cache and time.monotonic() - _cache[0] < CACHE_SECONDS:
         return _cache[1]
     with ThreadPoolExecutor() as pool:
-        lists = list(pool.map(_load, SOURCES.items()))
+        lists = list(pool.map(_load, SOURCES[_lang].items()))
     articles = [article for one in lists for article in one]
     if not articles:
         raise NewsError("Yangiliklar yuklanmadi. Internetni tekshiring.")

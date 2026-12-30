@@ -2,8 +2,49 @@
 
 const $ = (id) => document.getElementById(id);
 const TOKEN = document.querySelector('meta[name="token"]').content;
-const MONTHS = ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul",
-  "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"];
+
+// ---------- Til ----------
+// Matnlar kodda o'zbekcha. Tarjimasi tarjima.json da, server tanlangan tilini /lang.js (WORDS) da beradi.
+
+const LANG = document.documentElement.lang; // uz, ru yoki en
+
+// t("Muddat: {0}", "3-may") -> tanlangan tildagi matn
+function t(text, ...values) {
+  return (WORDS[text] ?? text).replace(/\{(\d)\}/g, (_, i) => values[i]);
+}
+
+// index.html dagi tayyor yozuvlar. Bir marta, ma'lumotlar chiqishidan oldin ishlaydi.
+function translatePage() {
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const node = texts.currentNode;
+    const text = node.data.trim();
+    if (WORDS[text]) node.data = node.data.replace(text, () => WORDS[text]);
+  }
+  for (const name of ["aria-label", "placeholder", "alt", "data-title"]) {
+    document.querySelectorAll(`[${name}]`).forEach((node) => node.setAttribute(name, t(node.getAttribute(name))));
+  }
+}
+translatePage();
+
+const MONTHS = {
+  uz: ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"],
+  ru: ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"],
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+}[LANG];
+const WEEKDAYS = {
+  uz: ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"],
+  ru: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
+  en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+}[LANG];
+// Son bilan keladigan so'z: [qolgan, o'tgan]. Ruscha va inglizchada songa qarab o'zgaradi.
+const DAYS = {
+  uz: { other: ["kun qoldi", "kun o'tdi"] },
+  ru: { one: ["день остался", "день прошёл"], few: ["дня осталось", "дня прошло"], other: ["дней осталось", "дней прошло"] },
+  en: { one: ["day left", "day ago"], other: ["days left", "days ago"] },
+}[LANG];
+const SPEECH_LANG = { uz: "uz-UZ", ru: "ru-RU", en: "en-US" }[LANG];
+
 const MOODS = {
   idle: "Savolingizni kutyapman",
   thinking: "O'ylayapman",
@@ -26,7 +67,9 @@ const announced = new Set();
 function niceDate(text) {
   const [year, month, day] = text.slice(0, 10).split("-").map(Number);
   const time = text.slice(11, 16);
-  return `${day}-${MONTHS[month - 1].toLowerCase()}, ${year}${time ? `, ${time}` : ""}`;
+  const date = LANG === "uz" ? `${day}-${MONTHS[month - 1].toLowerCase()}, ${year}`
+    : new Date(year, month - 1, day).toLocaleDateString(LANG === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "long", year: "numeric" });
+  return date + (time ? `, ${time}` : "");
 }
 
 async function api(path, body = {}) {
@@ -38,7 +81,7 @@ async function api(path, body = {}) {
       body: JSON.stringify(body),
     });
   } catch {
-    throw new Error("Dastur javob bermayapti. Terminalda web.py ishlayotganini tekshiring.");
+    throw new Error(t("Zukkobek javob bermayapti. U yopilgan bo'lishi mumkin, qayta oching."));
   }
   const data = await response.json();
   if (!response.ok) throw new Error(data.error);
@@ -55,12 +98,12 @@ function make(tag, text = "", className = "") {
 
 function setMood(mood) {
   $("avatar").dataset.mood = mood;
-  $("mood").textContent = MOODS[mood];
+  $("mood").textContent = t(MOODS[mood]);
 }
 
 function showProblem(text) {
   const box = make("div", "", "alert problem");
-  const close = make("button", "Yopish", "quiet");
+  const close = make("button", t("Yopish"), "quiet");
   close.onclick = () => box.remove();
   box.append(make("span", text), close);
   $("alerts").querySelector(".problem:not(.fixed)")?.remove();
@@ -121,8 +164,9 @@ async function refresh() {
 }
 
 function countdown(days) {
-  if (days > 0) return "kun qoldi";
-  return days === 0 ? "bugun" : "kun o'tdi";
+  if (days === 0) return t("bugun");
+  const words = DAYS[new Intl.PluralRules(LANG).select(Math.abs(days))] || DAYS.other;
+  return words[days > 0 ? 0 : 1];
 }
 
 function showDates() {
@@ -136,25 +180,27 @@ function showDates() {
     const row = make("li");
     const text = make("span", name);
     text.append(make("small", niceDate(date)));
-    row.append(text, removeButton(`O'chirish: ${name}`, async () => {
-      if (await confirmDialog(`"${name}" sanasi o'chirilsinmi?`, "Ha, o'chirilsin")) act("date/delete", { id });
+    row.append(text, removeButton(t("O'chirish: {0}", name), async () => {
+      if (await confirmDialog(t("\"{0}\" sanasi o'chirilsinmi?", name), t("Ha, o'chirilsin"))) act("date/delete", { id });
     }));
     return row;
   }));
-  if (!state.dates.length) $("date-list").append(emptyRow("Hali sana yozilmagan."));
-  $("model").textContent = state.model || "Hali sozlanmagan";
+  if (!state.dates.length) $("date-list").append(emptyRow(t("Hali sana yozilmagan.")));
+  $("model").textContent = state.model || t("Hali sozlanmagan");
   renderConnections();
   renderSettings();
   $("autostart").checked = state.autostart;
-  $("backup").textContent = state.backup ? `Oxirgi nusxa: ${niceDate(state.backup)}` : "Hali nusxa olinmagan";
+  $("quit").hidden = !state.installed;
+  if (state.installed) $("autostart-hint").textContent = t("Oynani yopsangiz ham Zukkobek orqada ishlab turadi va eslatadi.");
+  $("backup").textContent = state.backup ? t("Oxirgi nusxa: {0}", niceDate(state.backup)) : t("Hali nusxa olinmagan");
   $("now").textContent = niceDate(state.today);
 }
 
 const CONNECTION_NAMES = [
-  ["ai", "AI hisobi"],
-  ["voice", "Gemini ovozi"],
-  ["telegram", "Telegram bot"],
-  ["account", "Telegram akkaunt (xabar yozish)"],
+  ["ai", t("AI hisobi")],
+  ["voice", t("Gemini ovozi")],
+  ["telegram", t("Telegram bot")],
+  ["account", t("Telegram akkaunt (xabar yozish)")],
 ];
 
 function renderConnections() {
@@ -163,7 +209,7 @@ function renderConnections() {
   for (const [key, label] of CONNECTION_NAMES) {
     const on = Boolean(state.connections && state.connections[key]);
     const row = make("li");
-    row.append(make("span", label), make("span", on ? "ulangan" : "ulanmagan", on ? "on" : "off"));
+    row.append(make("span", label), make("span", t(on ? t("ulangan") : t("ulanmagan")), on ? "on" : "off"));
     list.append(row);
   }
 }
@@ -179,6 +225,7 @@ function renderSettings() {
   if (settingsChanged) return; // sahifa yangilanganda tanlov eskisiga qaytmasin
   form.elements.voice.value = state.settings.voice;
   form.elements.style.value = state.settings.style;
+  form.elements.name.value = state.settings.name;
 }
 
 function editTaskForm(task, item) {
@@ -187,14 +234,14 @@ function editTaskForm(task, item) {
   text.value = task.text;
   text.maxLength = 2000;
   text.required = true;
-  text.setAttribute("aria-label", "Vazifa matni");
+  text.setAttribute("aria-label", t("Vazifa matni"));
   const due = make("input");
   due.type = "date";
   due.value = task.due || "";
-  due.setAttribute("aria-label", "Muddat");
-  const save = make("button", "Saqlash", "main");
+  due.setAttribute("aria-label", t("Muddat"));
+  const save = make("button", t("Saqlash"), "main");
   save.type = "submit";
-  const cancel = make("button", "Bekor", "quiet");
+  const cancel = make("button", t("Bekor"), "quiet");
   cancel.type = "button";
   const finish = () => {
     delete item.dataset.editing;
@@ -221,24 +268,24 @@ function taskItem(task) {
   box.type = "checkbox";
   box.checked = Boolean(task.done);
   box.disabled = box.checked;
-  box.setAttribute("aria-label", `Bajarildi: ${task.text}`);
-  if (task.takror && !task.done) box.title = "Bajarilganda vazifa o'chmaydi, keyingi muddatga o'tadi";
+  box.setAttribute("aria-label", t("Bajarildi: {0}", task.text));
+  if (task.takror && !task.done) box.title = t("Bajarilganda vazifa o'chmaydi, keyingi muddatga o'tadi");
   box.onchange = async () => {
     if (!await useTool("complete_task", { task_id: task.id })) box.checked = false;
   };
   const text = make("span", task.text);
-  if (task.muhim) text.append(make("small", "Muhim", "important"));
-  if (task.takror) text.append(make("small", task.takror === "kunlik" ? "Har kuni" : "Har hafta", "repeat"));
+  if (task.muhim) text.append(make("small", t("Muhim"), "important"));
+  if (task.takror) text.append(make("small", task.takror === "kunlik" ? t("Har kuni") : t("Har hafta"), "repeat"));
   if (task.due) {
     const late = !task.done && task.due < state.today;
-    text.append(make("small", late ? `Muddati o'tgan: ${niceDate(task.due)}` : `Muddat: ${niceDate(task.due)}`, late ? "late" : ""));
+    text.append(make("small", late ? t("Muddati o'tgan: {0}", niceDate(task.due)) : t("Muddat: {0}", niceDate(task.due)), late ? "late" : ""));
   }
-  const edit = make("button", "Tahrirlash", "quiet small-btn");
+  const edit = make("button", t("Tahrirlash"), "quiet small-btn");
   edit.type = "button";
-  edit.setAttribute("aria-label", `Tahrirlash: ${task.text}`);
+  edit.setAttribute("aria-label", t("Tahrirlash: {0}", task.text));
   edit.onclick = () => editTaskForm(task, item);
-  item.append(box, text, edit, removeButton(`O'chirish: ${task.text}`, async () => {
-    if (await confirmDialog(`"${task.text}" vazifasi o'chirilsinmi?`, "Ha, o'chirilsin")) {
+  item.append(box, text, edit, removeButton(t("O'chirish: {0}", task.text), async () => {
+    if (await confirmDialog(t("\"{0}\" vazifasi o'chirilsinmi?", task.text), t("Ha, o'chirilsin"))) {
       useTool("delete_task", { task_id: task.id });
     }
   }));
@@ -279,8 +326,8 @@ function showTasks() {
     button.setAttribute("aria-pressed", String(button.dataset.taskFilter === taskFilter));
   });
   const open = state.tasks.filter((task) => !task.done && keep(task));
-  fillTasks("tasks", open, taskFilter === "hammasi" ? "Birinchi vazifangizni yuqoriga yozing." : "Bu filtrga mos vazifa yo'q.");
-  fillTasks("done-tasks", state.tasks.filter((task) => task.done && keep(task)), "Hali bajarilgan vazifa yo'q.");
+  fillTasks("tasks", open, taskFilter === "hammasi" ? t("Birinchi vazifangizni yuqoriga yozing.") : t("Bu filtrga mos vazifa yo'q."));
+  fillTasks("done-tasks", state.tasks.filter((task) => task.done && keep(task)), t("Hali bajarilgan vazifa yo'q."));
   $("task-count").textContent = state.tasks.filter((task) => !task.done).length || "";
 }
 
@@ -293,8 +340,8 @@ document.querySelectorAll("[data-task-filter]").forEach((button) => {
 
 // Bosh sahifaning o'ng tomoni: muddati kelgan ishlar va eng yaqin eslatmalar.
 function showToday() {
-  fillTasks("today-tasks", state.tasks.filter((t) => !t.done && t.due && t.due <= state.today),
-    "Bugunga muddatli vazifa yo'q.");
+  fillTasks("today-tasks", state.tasks.filter((task) => !task.done && task.due && task.due <= state.today),
+    t("Bugunga muddatli vazifa yo'q."));
   $("today-reminders").replaceChildren(...state.reminders.slice(0, 4).map((reminder) => {
     const row = make("li");
     const text = make("span", reminder.text);
@@ -302,7 +349,7 @@ function showToday() {
     row.append(text);
     return row;
   }));
-  if (!state.reminders.length) $("today-reminders").append(emptyRow("Kutilayotgan eslatma yo'q."));
+  if (!state.reminders.length) $("today-reminders").append(emptyRow(t("Kutilayotgan eslatma yo'q.")));
 }
 
 function emptyRow(text) {
@@ -313,54 +360,54 @@ function showDocuments() {
   $("documents").replaceChildren(...state.documents.map((doc) => {
     const row = make("li");
     const name = make("span", doc.name);
-    name.append(make("small", `Yuklangan: ${niceDate(doc.added)}`));
-    row.append(name, removeButton(`O'chirish: ${doc.name}`, async () => {
-      if (await confirmDialog(`"${doc.name}" hujjati o'chirilsinmi?`, "Ha, o'chirilsin")) {
+    name.append(make("small", t("Yuklangan: {0}", niceDate(doc.added))));
+    row.append(name, removeButton(t("O'chirish: {0}", doc.name), async () => {
+      if (await confirmDialog(t("\"{0}\" hujjati o'chirilsinmi?", doc.name), t("Ha, o'chirilsin"))) {
         act("document/delete", { id: doc.id });
       }
     }));
     return row;
   }));
-  if (!state.documents.length) $("documents").append(emptyRow("Hali hujjat yuklanmagan."));
+  if (!state.documents.length) $("documents").append(emptyRow(t("Hali hujjat yuklanmagan.")));
 
   $("notes").replaceChildren(...state.notes.map((note) => {
     const row = make("li");
     const text = make("span", note.text);
     text.append(make("small", niceDate(note.created)));
-    row.append(text, removeButton(`O'chirish: ${note.text}`, async () => {
-      if (await confirmDialog(`"${note.text}" eslatmasi o'chirilsinmi?`, "Ha, o'chirilsin")) act("note/delete", { id: note.id });
+    row.append(text, removeButton(t("O'chirish: {0}", note.text), async () => {
+      if (await confirmDialog(t("\"{0}\" eslatmasi o'chirilsinmi?", note.text), t("Ha, o'chirilsin"))) act("note/delete", { id: note.id });
     }));
     return row;
   }));
   if (!state.notes.length) {
-    $("notes").append(emptyRow("Hali eslatma yo'q."));
+    $("notes").append(emptyRow(t("Hali eslatma yo'q.")));
   }
 
   $("corrections").replaceChildren(...state.corrections.map((item) => {
     const row = make("li");
     const text = make("span", item.right);
-    text.append(make("small", item.kind === "talaffuz" ? `${item.wrong} so'zining o'qilishi` : item.kind === "qoida" ? `Qoida, oldingi odat: ${item.wrong}` : `Xatosi: ${item.wrong}`));
-    row.append(text, removeButton(`Unutish: ${item.right}`, () => act("correction/delete", { id: item.id })));
+    text.append(make("small", item.kind === "talaffuz" ? t("{0} so'zining o'qilishi", item.wrong) : item.kind === "qoida" ? t("Qoida, oldingi odat: {0}", item.wrong) : t("Xatosi: {0}", item.wrong)));
+    row.append(text, removeButton(t("Unutish: {0}", item.right), () => act("correction/delete", { id: item.id })));
     return row;
   }));
-  if (!state.corrections.length) $("corrections").append(emptyRow("Hali tuzatish yo'q."));
+  if (!state.corrections.length) $("corrections").append(emptyRow(t("Hali tuzatish yo'q.")));
 }
 
 function showAlerts() {
   document.querySelectorAll(".alert.reminder, .alert.fixed").forEach((node) => node.remove());
   if (state.llm_problem) {
-    $("alerts").prepend(make("div", `Suhbat hali ishlamaydi. ${state.llm_problem} Keyin dasturni qayta oching.`, "alert problem fixed"));
+    $("alerts").prepend(make("div", t("Suhbat hali ishlamaydi: AI kaliti ulanmagan. Sozlamalar sahifasida \"AI kalitini kiritish\" tugmasini bosing."), "alert problem fixed"));
   }
   for (const reminder of state.reminders.filter((r) => state.due.includes(r.id))) {
     const box = make("div", "", "alert reminder");
-    const done = make("button", "Ko'rdim");
+    const done = make("button", t("Ko'rdim"));
     done.onclick = () => act("reminder/close", { id: reminder.id });
-    box.append(make("span", `${reminder.at.slice(11)} eslatmasi: ${reminder.text}`), done);
+    box.append(make("span", t("{0} eslatmasi: {1}", reminder.at.slice(11), reminder.text)), done);
     $("alerts").prepend(box);
     if (!announced.has(reminder.id)) {
       announced.add(reminder.id);
       if ("Notification" in window && Notification.permission === "granted") {
-        new Notification("Zukkobek eslatmasi", { body: reminder.text, icon: "/icon.svg" });
+        new Notification(t("Zukkobek eslatmasi"), { body: reminder.text, icon: "/icon.svg" });
       }
     }
   }
@@ -373,16 +420,16 @@ const iso = (year, month, day) =>
 
 function eventsOn(day) {
   return [
-    ...state.dates.filter((d) => d.date === day).map((d) => ({ text: d.name, kind: "Muhim sana", major: true })),
-    ...state.reminders.filter((r) => r.at.startsWith(day)).map((r) => ({ text: r.text, kind: `Eslatma, ${r.at.slice(11)}`, reminder: r })),
-    ...state.tasks.filter((t) => t.due === day && !t.done).map((t) => ({ text: t.text, kind: t.muhim ? "Vazifa muddati, muhim" : "Vazifa muddati" })),
+    ...state.dates.filter((d) => d.date === day).map((d) => ({ text: d.name, kind: t("Muhim sana"), major: true })),
+    ...state.reminders.filter((r) => r.at.startsWith(day)).map((r) => ({ text: r.text, kind: t("Eslatma, {0}", r.at.slice(11)), reminder: r })),
+    ...state.tasks.filter((task) => task.due === day && !task.done).map((task) => ({ text: task.text, kind: task.muhim ? t("Vazifa muddati, muhim") : t("Vazifa muddati") })),
   ];
 }
 
 function showCalendar() {
   const [year, month] = shown;
   $("month").textContent = `${MONTHS[month]} ${year}`;
-  const cells = ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"].map((name) => make("span", name));
+  const cells = WEEKDAYS.map((name) => make("span", name));
   const offset = (new Date(year, month, 1).getDay() + 6) % 7; // hafta dushanbadan
   for (let i = 0; i < offset; i++) cells.push(make("span"));
   const length = new Date(year, month + 1, 0).getDate();
@@ -395,7 +442,7 @@ function showCalendar() {
     button.classList.toggle("busy", events.length > 0);
     button.classList.toggle("major", events.some((e) => e.major));
     button.setAttribute("aria-pressed", day === selected);
-    button.setAttribute("aria-label", `${niceDate(day)}${events.length ? `, ${events.length} ta reja` : ""}`);
+    button.setAttribute("aria-label", events.length ? t("{0}, {1} ta reja", niceDate(day), events.length) : niceDate(day));
     button.onclick = () => { selected = day; showCalendar(); };
     cells.push(button);
   }
@@ -410,12 +457,12 @@ function showCalendar() {
     text.append(make("small", event.kind));
     row.append(text);
     if (event.reminder) {
-      row.append(removeButton(`Eslatmani bekor qilish: ${event.text}`, () =>
+      row.append(removeButton(t("Eslatmani bekor qilish: {0}", event.text), () =>
         act("reminder/close", { id: event.reminder.id })));
     }
     return row;
   }));
-  if (!$("day-list").children.length) $("day-list").append(emptyRow("Bu kunga reja yo'q."));
+  if (!$("day-list").children.length) $("day-list").append(emptyRow(t("Bu kunga reja yo'q.")));
 }
 
 function moveMonth(step) {
@@ -454,9 +501,9 @@ function addMessage(kind, text, steps = []) {
   if (steps.length) {
     const details = make("details");
     const list = make("ul");
-    details.append(make("summary", `Qanday bajardim: ${steps.length} qadam`), list);
+    details.append(make("summary", t("Qanday bajardim: {0} qadam", steps.length)), list);
     for (const step of steps) {
-      list.append(make("li", `Amal: ${step.tool}(${JSON.stringify(step.arguments)})\nNatija: ${step.result}`,
+      list.append(make("li", t("Amal: {0}\nNatija: {1}", `${step.tool}(${JSON.stringify(step.arguments)})`, step.result),
         step.failed ? "failed" : ""));
     }
     box.append(details);
@@ -468,9 +515,9 @@ function addMessage(kind, text, steps = []) {
 function showStart() {
   const box = make("div", "", "start");
   const examples = make("div", "", "examples");
-  box.append(make("h2", "Bugun nimadan boshlaymiz?"),
-    make("p", "Savol bering, vazifa qo'shing yoki konspektingizdan so'rang."), examples);
-  for (const text of ["Bugun qanday vazifalarim bor?", "Imtihongacha necha kun qoldi?", "Python'da list va tuple farqi nimada?"]) {
+  box.append(make("h2", t("Bugun nimadan boshlaymiz?")),
+    make("p", t("Savol bering, vazifa qo'shing yoki konspektingizdan so'rang.")), examples);
+  for (const text of [t("Bugun qanday vazifalarim bor?"), t("Imtihongacha necha kun qoldi?"), t("Python'da list va tuple farqi nimada?")]) {
     const button = make("button", text, "quiet");
     button.type = "button";
     button.onclick = () => ask(text);
@@ -487,7 +534,7 @@ async function watchQuestion() {
       if (question && question.id !== askedId && !$("dialog").open) {
         askedId = question.id;
         setMood("asking");
-        const allow = await confirmDialog(question.text, "Ha, davom etsin");
+        const allow = await confirmDialog(question.text, t("Ha, davom etsin"));
         setMood("thinking");
         await api("confirm", { id: question.id, allow });
       }
@@ -554,7 +601,7 @@ $("text").oninput = resize;
 $("restart").onclick = async () => {
   if (busy) return;
   if ($("messages").querySelector(".message")
-    && !await confirmDialog("Hozirgi suhbat o'chirilib, yangisi boshlansinmi?", "Ha, yangisini boshla")) return;
+    && !await confirmDialog(t("Hozirgi suhbat o'chirilib, yangisi boshlansinmi?"), t("Ha, yangisini boshla"))) return;
   if (await act("restart")) showStart();
 };
 
@@ -566,14 +613,14 @@ let live = false;   // ovozli suhbat: tinglash, javob, yana tinglash
 let silences = 0;   // ketma-ket necha marta hech narsa eshitilmadi
 if (!Recognition) {
   $("mic").disabled = $("live").disabled = true;
-  $("mic").title = $("live").title = "Bu brauzer ovozni tanimaydi. Chrome yoki Edge'da oching.";
+  $("mic").title = $("live").title = t("Bu brauzer ovozni tanimaydi. Chrome yoki Edge'da oching.");
 }
 
 function listen() {
   if (recognition) return;
   stopSpeaking(); // agent o'z ovozini eshitib qolmasin
   recognition = new Recognition();
-  recognition.lang = "uz-UZ";
+  recognition.lang = SPEECH_LANG;
   recognition.interimResults = true;
   recognition.onresult = (event) => {
     $("text").value = [...event.results].map((r) => r[0].transcript).join("");
@@ -583,20 +630,20 @@ function listen() {
     if (event.error === "no-speech" || event.error === "aborted") return;
     stopLive();
     showProblem(event.error === "not-allowed"
-      ? "Mikrofonga ruxsat berilmagan. Manzil qatorining chap boshidagi belgini bosing, mikrofonni yoqing va sahifani yangilang."
-      : "Ovozni tanib bo'lmadi. Yana urinib ko'ring yoki yozing.");
+      ? t("Mikrofonga ruxsat berilmagan. Manzil qatorining chap boshidagi belgini bosing, mikrofonni yoqing va sahifani yangilang.")
+      : t("Ovozni tanib bo'lmadi. Yana urinib ko'ring yoki yozing."));
   };
   recognition.onend = () => {
     recognition = null;
     $("mic").setAttribute("aria-pressed", "false");
-    $("mic").textContent = "Gapirish";
+    $("mic").textContent = t("Gapirish");
     if (!busy) setMood("idle");
     if (live) continueLive();
     else $("text").focus(); // matnni tekshirib, o'zingiz yuborasiz
   };
   recognition.start();
   $("mic").setAttribute("aria-pressed", "true");
-  $("mic").textContent = "To'xtatish";
+  $("mic").textContent = t("To'xtatish");
   setMood("listening");
 }
 $("mic").onclick = () => (recognition ? recognition.stop() : listen());
@@ -613,14 +660,14 @@ function continueLive() {
     listen();
   } else {
     stopLive();
-    showProblem("Ovozingiz eshitilmadi, suhbatni to'xtatdim. Mikrofonni tekshiring.");
+    showProblem(t("Ovozingiz eshitilmadi, suhbatni to'xtatdim. Mikrofonni tekshiring."));
   }
 }
 
 function stopLive() {
   live = false;
   $("live").setAttribute("aria-pressed", "false");
-  $("live").textContent = "Ovozli suhbatni boshlash";
+  $("live").textContent = t("Ovozli suhbatni boshlash");
   if (Recognition) $("mic").disabled = false;
   recognition?.abort();
 }
@@ -635,7 +682,7 @@ $("live").onclick = () => {
   silences = 0;
   $("text").value = "";
   $("live").setAttribute("aria-pressed", "true");
-  $("live").textContent = "Suhbatni to'xtatish";
+  $("live").textContent = t("Suhbatni to'xtatish");
   $("mic").disabled = true; // tinglashni suhbatning o'zi boshqaradi
   if (!busy && !recognition) listen();
 };
@@ -684,7 +731,7 @@ async function speak(text, always = false) {
       // Gap bo'laklari orasida jimlik bo'lmasin: butun gap tayyor bo'lgach boshlaymiz.
       let end = i;
       while (end < parts.length - 1 && !/[.!?]$/.test(parts[end][1])) end++;
-      setMood("preparing"); // tayyor bo'lsa, darrov "Gapiryapman"ga o'tadi
+      setMood("preparing"); // tayyor bo'lsa, darrov t("Gapiryapman")ga o'tadi
       await Promise.all(sounds.slice(i, end + 1));
       if (turn !== speechTurn) return;
       await play(await sounds[i]);
@@ -695,7 +742,7 @@ async function speak(text, always = false) {
     if (turn !== speechTurn) return; // o'zimiz to'xtatdik
     stopSpeaking();
     showProblem(error.name === "NotAllowedError"
-      ? "Brauzer ovozni to'xtatib qo'ydi. Sahifani bir marta bosib, qayta so'rang." : error.message);
+      ? t("Brauzer ovozni to'xtatib qo'ydi. Sahifani bir marta bosib, qayta so'rang.") : error.message);
   }
 }
 
@@ -769,7 +816,7 @@ async function play(data) {
 $("speak").checked = localStorage.getItem("read-aloud") === "on";
 $("speak").onchange = () => {
   localStorage.setItem("read-aloud", $("speak").checked ? "on" : "off");
-  if ($("speak").checked) speak("Endi javoblarni ovoz chiqarib o'qiyman.");
+  if ($("speak").checked) speak(t("Endi javoblarni ovoz chiqarib o'qiyman."));
   else stopSpeaking();
 };
 
@@ -805,10 +852,10 @@ function onFile(id, send) {
     const file = $(id).files[0];
     if (!file) return;
     $(id).value = "";
-    if (file.size > 10 * 1024 * 1024) return showProblem("Fayl juda katta. 10 MB dan kichik fayl tanlang.");
+    if (file.size > 10 * 1024 * 1024) return showProblem(t("Fayl juda katta. 10 MB dan kichik fayl tanlang."));
     const reader = new FileReader();
     reader.onload = () => send(file.name, reader.result.split(",")[1] || "");
-    reader.onerror = () => showProblem("Faylni o'qib bo'lmadi.");
+    reader.onerror = () => showProblem(t("Faylni o'qib bo'lmadi."));
     reader.readAsDataURL(file);
   };
 }
@@ -819,8 +866,8 @@ onFile("avatar-file", async (name, content) => {
 });
 
 $("avatar-reset").onclick = async () => {
-  const question = "Hozirgi rasm avatar-eski nomi bilan saqlanadi, o'rniga robot yuzi qo'yiladi. Davom etasizmi?";
-  if (!await confirmDialog(question, "Ha, robot qo'yilsin")) return;
+  const question = t("Hozirgi rasm avatar-eski nomi bilan saqlanadi, o'rniga robot yuzi qo'yiladi. Davom etasizmi?");
+  if (!await confirmDialog(question, t("Ha, robot qo'yilsin"))) return;
   if (await act("avatar/reset")) {
     document.querySelectorAll('img[src^="/avatar"]').forEach((img) => { img.src = `/avatar?${Date.now()}`; });
   }
@@ -829,7 +876,7 @@ $("avatar-reset").onclick = async () => {
 $("settings-form").onsubmit = async (event) => {
   event.preventDefault();
   const form = event.target.elements;
-  if (await act("settings", { voice: form.voice.value, style: form.style.value })) {
+  if (await act("settings", { voice: form.voice.value, style: form.style.value, name: form.name.value })) {
     settingsChanged = false;
     renderSettings();
   }
@@ -841,27 +888,73 @@ $("profile-form").onsubmit = async (event) => {
   const button = event.target.querySelector("button");
   if (await act("profile", { text: event.target.elements.text.value })) {
     showStart();
-    button.textContent = "Saqlandi";
-    setTimeout(() => { button.textContent = "Saqlash"; }, 2000);
+    button.textContent = t("Saqlandi");
+    setTimeout(() => { button.textContent = t("Saqlash"); }, 2000);
   }
+};
+
+// ---------- AI kalitini kiritish ----------
+
+const KEY_PAGES = {
+  gemini: "https://aistudio.google.com/apikey",
+  openrouter: "https://openrouter.ai/settings/keys",
+  huggingface: "https://huggingface.co/settings/tokens",
+  claude: "https://platform.claude.com/settings/keys",
+};
+
+function openSetup() {
+  const form = $("setup-form").elements;
+  form.name.value = state.settings.name;
+  form.key.value = "";
+  $("setup-problem").textContent = "";
+  $("key-link").href = KEY_PAGES[form.provider.value];
+  $("setup").showModal();
+}
+$("change-key").onclick = openSetup;
+$("setup-later").onclick = () => $("setup").close();
+$("setup-form").elements.provider.onchange = (event) => { $("key-link").href = KEY_PAGES[event.target.value]; };
+$("setup-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.target.elements;
+  const button = event.target.querySelector(".main");
+  button.disabled = true;
+  button.textContent = t("Tekshiryapman...");
+  $("setup-problem").textContent = "";
+  try {
+    await api("connect", { provider: form.provider.value, key: form.key.value, name: form.name.value });
+    form.key.value = ""; // kalit sahifada qolmasin
+    $("setup").close();
+    document.querySelectorAll("#alerts .problem").forEach((box) => box.remove());
+    await refresh();
+  } catch (error) {
+    $("setup-problem").textContent = error.message;
+  } finally {
+    button.disabled = false;
+    button.textContent = t("Ulash");
+  }
+};
+
+$("quit").onclick = async () => {
+  if (!await confirmDialog(t("Zukkobek yopilsinmi? Yopiq paytda eslatmalar kelmaydi."), t("Ha, yopilsin"))) return;
+  await api("quit");
+  document.body.replaceChildren(make("p", t("Zukkobek yopildi. Bu oynani ham yopishingiz mumkin."), "closed"));
 };
 
 // ---------- Foydalanuvchining o'z ovozi ----------
 
-const VOICE_TEST = "Salom! Endi men sizning ovozingizda gapiraman. Inglizcha: \"Hello, how are you today?\" "
-  + "Ruscha: \"Привет, как дела?\" Koreyscha: \"안녕하세요!\"";
+const VOICE_TEST = t("Salom! Endi men sizning ovozingizda gapiraman. Inglizcha: \"Hello, how are you today?\" Ruscha: \"Привет, как дела?\" Koreyscha: \"안녕하세요!\"");
 const MAX_RECORDING = 75; // soniya
 let recorder = null;
 let testing = false; // namuna gap tayyorlanyapti yoki o'qilyapti
 
 function showVoice() {
-  if (recorder?.state === "inactive") $("voice-state").textContent = "Ovozingiz tayyorlanmoqda. Bir daqiqagacha kuting.";
-  else if (recorder) $("voice-state").textContent = "Yozilyapti. Matnni o'qing, bo'lgach \"To'xtatish\"ni bosing.";
-  else if (testing) $("voice-state").textContent = "Namuna gap tayyorlanmoqda. Birinchi marta bir daqiqagacha kuting.";
+  if (recorder?.state === "inactive") $("voice-state").textContent = t("Ovozingiz tayyorlanmoqda. Bir daqiqagacha kuting.");
+  else if (recorder) $("voice-state").textContent = t("Yozilyapti. Matnni o'qing, bo'lgach \"To'xtatish\"ni bosing.");
+  else if (testing) $("voice-state").textContent = t("Namuna gap tayyorlanmoqda. Birinchi marta bir daqiqagacha kuting.");
   else $("voice-state").textContent = state.own_voice
-    ? "Hozir hamma tilda sizning ovozingizda gapiradi."
-    : "Hozir tayyor ovozlarda gapiradi. O'z ovozingizni yozsangiz, hamma tilda shu ovoz chiqadi.";
-  if (!recorder) $("record").textContent = state.own_voice ? "Qayta yozish" : "Ovozimni yozish";
+    ? t("Hozir hamma tilda sizning ovozingizda gapiradi.")
+    : t("Hozir tayyor ovozlarda gapiradi. O'z ovozingizni yozsangiz, hamma tilda shu ovoz chiqadi.");
+  if (!recorder) $("record").textContent = state.own_voice ? t("Qayta yozish") : t("Ovozimni yozish");
   $("voice-test").hidden = $("voice-original").hidden = $("voice-delete").hidden = !state.own_voice || Boolean(recorder);
 }
 
@@ -899,8 +992,8 @@ async function recordVoice() {
   } catch (error) {
     button.disabled = false;
     return showProblem(error.name === "NotFoundError"
-      ? "Mikrofon topilmadi. Uni ulab, qayta urinib ko'ring."
-      : "Mikrofonga ruxsat berilmagan. Manzil qatorining chap boshidagi belgini bosing, mikrofonni yoqing va sahifani yangilang.");
+      ? t("Mikrofon topilmadi. Uni ulab, qayta urinib ko'ring.")
+      : t("Mikrofonga ruxsat berilmagan. Manzil qatorining chap boshidagi belgini bosing, mikrofonni yoqing va sahifani yangilang."));
   }
   $("alerts").querySelector(".problem:not(.fixed)")?.remove(); // eski xato chalg'itmasin
   const chunks = [];
@@ -909,7 +1002,7 @@ async function recordVoice() {
   recorder.ondataavailable = (event) => chunks.push(event.data);
   const timer = setInterval(() => {
     const seconds = Math.round((Date.now() - started) / 1000);
-    button.textContent = `To'xtatish (${seconds} soniya)`;
+    button.textContent = t("To'xtatish ({0} soniya)", seconds);
     if (seconds >= MAX_RECORDING && recorder?.state === "recording") recorder.stop();
   }, 500);
   recorder.onstop = async () => {
@@ -917,13 +1010,13 @@ async function recordVoice() {
     stream.getTracks().forEach((track) => track.stop());
     button.setAttribute("aria-pressed", "false");
     button.disabled = true;
-    button.textContent = "Tayyorlanmoqda";
+    button.textContent = t("Tayyorlanmoqda");
     showVoice();
     let saved = false;
     try {
       saved = await act("voice/save", { content: await toWav(new Blob(chunks, { type: recorder.mimeType })) });
     } catch {
-      showProblem("Yozuvni o'qib bo'lmadi. Qayta yozib ko'ring.");
+      showProblem(t("Yozuvni o'qib bo'lmadi. Qayta yozib ko'ring."));
     }
     recorder = null;
     button.disabled = false;
@@ -933,7 +1026,7 @@ async function recordVoice() {
   recorder.start();
   button.disabled = false;
   button.setAttribute("aria-pressed", "true");
-  button.textContent = "To'xtatish";
+  button.textContent = t("To'xtatish");
   showVoice();
 }
 
@@ -959,11 +1052,11 @@ $("voice-original").onclick = async () => {
   if (turn === speechTurn) stopSpeaking();
 };
 $("voice-delete").onclick = async () => {
-  if (await confirmDialog("Ovozingiz o'chirilsinmi? Zukkobek yana tayyor ovozda gapiradi.", "Ha, o'chirilsin")) act("voice/delete");
+  if (await confirmDialog(t("Ovozingiz o'chirilsinmi? Zukkobek yana tayyor ovozda gapiradi."), t("Ha, o'chirilsin"))) act("voice/delete");
 };
 
 async function loadNews() {
-  $("articles").replaceChildren(emptyRow("Yuklanmoqda."));
+  $("articles").replaceChildren(emptyRow(t("Yuklanmoqda.")));
   try {
     const articles = await api("news");
     $("articles").replaceChildren(...articles.map((article) => {
@@ -996,6 +1089,20 @@ function openPage() {
   if (page.dataset.page === "yangiliklar") loadNews();
 }
 window.onhashchange = openPage;
+
+document.querySelectorAll("[data-lang]").forEach((button) => {
+  button.setAttribute("aria-pressed", String(button.dataset.lang === LANG));
+  button.onclick = async () => {
+    if (button.dataset.lang === LANG) return;
+    try {
+      await api("language", { lang: button.dataset.lang });
+      location.reload(); // suhbat serverda saqlangan, qayta chiqadi
+    } catch (error) {
+      if ($("setup").open) $("setup-problem").textContent = error.message;
+      else showProblem(error.message);
+    }
+  };
+});
 
 // ---------- Ko'rinish: tun yoki kun ----------
 
@@ -1030,6 +1137,9 @@ openPage();
 showStart();
 showHistory().catch((error) => showProblem(error.message));
 refresh()
-  .then(() => { $("profile-form").elements.text.value = state.profile; })
+  .then(() => {
+    $("profile-form").elements.text.value = state.profile;
+    if (state.llm_problem && !state.model) openSetup(); // birinchi ochilish
+  })
   .catch((error) => showProblem(error.message));
 setInterval(() => { if (!busy) refresh().catch(() => {}); }, 15000); // eslatmalar uchun

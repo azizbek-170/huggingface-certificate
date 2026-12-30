@@ -39,12 +39,14 @@ class TelegramBot:
         answer: Callable[[str], str],
         client: Any = None,
         reset: Callable[[], None] | None = None,
+        translate: Callable[[str], str] = str,
     ):
         self.token = token
         self.owner_id = owner_id  # faqat shu ID'dan kelgan xabarga javob beriladi
         self.answer = answer  # matn -> javob (agent)
         self.client = client or httpx2.Client(timeout=POLL_SECONDS + 10)
         self.reset = reset  # /yangi: suhbatni boshidan boshlaydi
+        self.translate = translate  # bot xabarlari ham tanlangan tilda
         self.offset = 0
         self.stop = threading.Event()
 
@@ -68,10 +70,10 @@ class TelegramBot:
             return
         chat_id = message["chat"]["id"]
         if text.strip() == "/start":
-            reply = "Salom! Men Zukkobekman. Savolingizni yozing."
-        elif text.strip() == "/yangi" and self.reset:
+            reply = self.translate("Salom! Men Zukkobekman. Savolingizni yozing.")
+        elif text.strip() in ("/yangi", "/new") and self.reset:
             self.reset()
-            reply = "Yangi suhbat boshlandi, avvalgisi o'chirildi."
+            reply = self.translate("Yangi suhbat boshlandi, avvalgisi o'chirildi.")
         else:
             reply = self.answer(text)
         self.send(chat_id, reply)

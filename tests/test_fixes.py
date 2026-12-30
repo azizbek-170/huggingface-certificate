@@ -263,7 +263,7 @@ def test_telegram_follows_changed_settings(storage, tmp_path, monkeypatch):
             return say("Xo'p")
 
     class Bot:
-        def __init__(self, token, owner, answer, reset):
+        def __init__(self, token, owner, answer, reset, translate=str):
             self.answer = answer
             bots.append(self)
 
@@ -290,7 +290,7 @@ def test_telegram_follows_changed_settings(storage, tmp_path, monkeypatch):
 @pytest.mark.parametrize("text", ["[]", "null", '"x"'])
 def test_strange_settings_file_falls_back(tmp_path, text):
     (tmp_path / "settings.json").write_text(text, encoding="utf-8")
-    assert load_settings(tmp_path) == {"voice": "Charon", "style": ""}
+    assert load_settings(tmp_path) == {"voice": "Charon", "style": "", "name": "", "lang": "uz"}
 
 
 def test_nothing_to_delete_asks_nothing(all_tools):
@@ -381,9 +381,9 @@ def test_edited_task_survives_refresh():
 @needs_node
 def test_unsaved_settings_survive_refresh():
     result = run_js("""
-      const elements = { voice: { options: [1], value: "Puck" }, style: { value: "qisqa" } };
+      const elements = { voice: { options: [1], value: "Puck" }, style: { value: "qisqa" }, name: { value: "" } };
       const $ = () => ({ elements });
-      const state = { voices: ["Charon"], settings: { voice: "Charon", style: "" } };
+      const state = { voices: ["Charon"], settings: { voice: "Charon", style: "", name: "" } };
       let settingsChanged = true;
     """ + js("renderSettings") + """
       renderSettings();

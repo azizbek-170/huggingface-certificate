@@ -50,6 +50,9 @@ class Agent:
         confirm: Callable[[str], bool] = deny,
         debug: bool = False,
         context: Callable[[], str] = str,
+        translate: Callable[[str], str] = str,
+        ready_answers: bool = True,
+        is_readable: Callable[[str], bool] = bool,
     ):
         self.llm = llm
         self.tools = tools
@@ -57,6 +60,10 @@ class Agent:
         self.confirm = confirm  # xavfli amal oldidan foydalanuvchidan so'raydi
         self.debug = debug
         self.context = context  # hozirgi vaqt va vazifalar, har savolda yangilanadi
+        self.translate = translate  # dastur xabarlarini foydalanuvchi tiliga o'giradi
+        # Tool natijalari o'zbekcha: boshqa tilda ularni LLM o'girib aytadi.
+        self.ready_answers = ready_answers
+        self.is_readable = is_readable  # javob foydalanuvchi tilining yozuvidami
         self.messages: list[Message] = []  # butun suhbat shu yerda turadi
 
     def ask(self, text: str) -> str:
@@ -64,6 +71,7 @@ class Agent:
         self.messages.append(UserMessage(text))
         system = f"{self.system}\n\n{self.context()}".strip()
 
+        asked_again = False
         for step in range(1, MAX_STEPS + 1):
             # O'ylash: LLM suhbatni ko'rib, keyingi qadamni tanlaydi.
             try:
@@ -75,15 +83,21 @@ class Agent:
 
             # Tool chaqirilmadi va matn bor: ish tugadi.
             if reply.stop is Stop.DONE and reply.text and not reply.tool_calls:
+                # Begona yozuvdagi javob: bir marta qayta so'raymiz. Yana shunday bo'lsa, bu ataylab.
+                if not asked_again and not self.is_readable(reply.text):
+                    asked_again = True
+                    self._log(f"[{step}-qadam] Javob boshqa yozuvda, qayta so'rayapman")
+                    continue
                 self.messages.append(reply)
                 return reply.text
 
             # Javob uzunlik chegarasida kesildi: tayyor qismini yo'qotmaymiz.
             if reply.cut and reply.text and not reply.tool_calls:
-                return self._give_up(
-                    f"{reply.text}\n\n(Javob uzun bo'lgani uchun shu yerda kesildi. "
+                note = self.translate(
+                    "(Javob uzun bo'lgani uchun shu yerda kesildi. "
                     "Davomi kerak bo'lsa, \"davom et\" deb yozing.)"
                 )
+                return self._give_up(f"{reply.text}\n\n{note}")
 
             # "Tool kerak" degan aniq sababdan boshqasi kutilmagan holat.
             if reply.stop is not Stop.TOOL_USE or not reply.tool_calls:
@@ -101,7 +115,7 @@ class Agent:
             self.messages.append(ToolResults(results))
 
             # Natijaning o'zi tayyor javob bo'lsa, LLM'dan qayta so'ramaymiz: limit tejaladi.
-            if is_simple(text) and self._is_ready(text, results):
+            if self.ready_answers and is_simple(text) and self._is_ready(text, results):
                 self._log(f"[{step}-qadam] Natija tayyor javob, LLM qayta chaqirilmadi")
                 parts = [reply.text, *(result.content for result in results)]
                 answer = "\n".join(part for part in parts if part)
@@ -134,6 +148,7 @@ class Agent:
 
     def _give_up(self, message: str) -> str:
         """Ishni to'xtatadi. Xabar suhbatga ham yoziladi, shunda savol javobsiz qolmaydi."""
+        message = self.translate(message)
         self.messages.append(LLMReply(Stop.DONE, text=message))
         return message
 

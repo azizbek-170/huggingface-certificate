@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uz">
+<html lang="{{LANG}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,6 +33,7 @@
   <header class="top">
     <h1 id="title">Bosh sahifa</h1>
     <p id="now"></p>
+    <div class="langs" role="group" aria-label="Til"><button type="button" data-lang="uz" lang="uz" aria-label="O'zbekcha">UZ</button><button type="button" data-lang="ru" lang="ru" aria-label="Русский">RU</button><button type="button" data-lang="en" lang="en" aria-label="English">EN</button></div>
   </header>
   <div id="alerts" aria-live="assertive"></div>
 
@@ -140,7 +141,8 @@
         <article class="card">
           <h2>Ulanishlar</h2>
           <ul id="connections" class="status-list"></ul>
-          <p class="hint">Kalitlar bu yerda ko'rinmaydi. Ular faqat .env faylida turadi.</p>
+          <p class="hint">Kalitlar bu yerda ko'rinmaydi. Ular faqat shu kompyuterda, .env faylida turadi.</p>
+          <button type="button" class="quiet" id="change-key">AI kalitini kiritish</button>
         </article>
 
         <article class="card">
@@ -155,6 +157,9 @@
         <article class="card">
           <h2>Ovoz va muomala</h2>
           <form id="settings-form" class="stack">
+            <label class="field">Ismingiz
+              <input name="name" maxlength="40" autocomplete="off" placeholder="Zukkobek sizni shunday ataydi">
+            </label>
             <label class="field">Gemini ovozi
               <select name="voice" aria-label="Gemini ovozi"></select>
             </label>
@@ -200,15 +205,16 @@
           </div>
           <h2>Til modeli</h2>
           <p id="model"></p>
-          <p class="hint">Uni .env faylidagi LLM_MODEL qatorida almashtirasiz.</p>
+          <p class="hint">Boshqa AI xizmatiga o'tish uchun "Ulanishlar" bo'limida yangi kalit kiriting.</p>
         </article>
 
         <article class="card">
           <h2>Ishga tushish va zaxira</h2>
           <label class="check"><input type="checkbox" id="autostart"> Kompyuter yonganda Zukkobek ochilsin</label>
-          <p class="hint">Pastda kichik terminal oynasi ham turadi. Uni yopsangiz, Zukkobek to'xtaydi.</p>
+          <p class="hint" id="autostart-hint">Pastda kichik terminal oynasi ham turadi. Uni yopsangiz, Zukkobek to'xtaydi.</p>
           <p id="backup"></p>
           <p class="hint">Vazifa, eslatma va hujjatlar har kuni nusxalanadi, oxirgi 7 nusxa saqlanadi. Suhbat nusxaga kirmaydi.</p>
+          <button type="button" class="quiet" id="quit" hidden>Zukkobekni yopish</button>
         </article>
 
         <article class="card">
@@ -230,6 +236,28 @@
   <div class="row"><button type="button" id="no" class="quiet">Yo'q</button><button type="button" id="yes" class="danger">Ha, o'chirilsin</button></div>
 </dialog>
 
+<dialog id="setup" aria-labelledby="setup-title">
+  <form id="setup-form" class="stack">
+    <div class="langs" role="group" aria-label="Til"><button type="button" data-lang="uz" lang="uz" aria-label="O'zbekcha">O'zbekcha</button><button type="button" data-lang="ru" lang="ru" aria-label="Русский">Русский</button><button type="button" data-lang="en" lang="en" aria-label="English">English</button></div>
+    <h2 id="setup-title">Zukkobekni ulaymiz</h2>
+    <p>Zukkobek ishlashi uchun AI xizmatining kaliti kerak. Google Gemini'da bepul limit bor, bunda Google suhbatlardan xizmatini yaxshilash uchun foydalanishi mumkin.</p>
+    <label class="field">Ismingiz<input name="name" maxlength="40" autocomplete="off"></label>
+    <label class="field">AI xizmati
+      <select name="provider">
+        <option value="gemini">Google Gemini (bepul limit bor)</option>
+        <option value="openrouter">OpenRouter (bepul modellar)</option>
+        <option value="huggingface">Hugging Face (pullik)</option>
+        <option value="claude">Claude (pullik)</option>
+      </select>
+    </label>
+    <p><a id="key-link" target="_blank" rel="noopener noreferrer">Kalit olish sahifasini ochish</a></p>
+    <label class="field">Kalit<input name="key" type="password" autocomplete="off" spellcheck="false" required></label>
+    <p id="setup-problem" class="problem-text" role="alert"></p>
+    <div class="row"><button type="button" id="setup-later" class="quiet">Keyinroq</button><button class="main">Ulash</button></div>
+  </form>
+</dialog>
+
+<script src="/lang.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

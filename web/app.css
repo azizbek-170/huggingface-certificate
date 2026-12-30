@@ -81,7 +81,11 @@ input, textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px
 /* ----- Umumiy joylashuv ----- */
 .view { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 18px 28px 14px; }
-.top p { margin: 0; color: var(--soft); }
+.top p { margin: 0 0 0 auto; color: var(--soft); }
+.langs { display: flex; align-self: center; gap: 2px; padding: 3px; border-radius: 10px; background: var(--raised); }
+.langs button { min-width: 40px; min-height: 32px; padding: 4px 10px; border-radius: 8px; background: none; color: inherit; font-weight: 600; }
+.langs button[aria-pressed="true"] { background: var(--amber); color: #0f1736; }
+dialog .langs { justify-self: start; background: none; border: 1px solid var(--line); }
 #alerts { padding: 0 28px; }
 main { flex: 1; min-height: 0; padding: 0 28px 24px; }
 .page { height: 100%; }
@@ -145,8 +149,8 @@ details li.failed { border-color: var(--red); }
 .composer button { height: 44px; white-space: nowrap; }
 .chat .link { align-self: flex-end; }
 
-.today { overflow-y: auto; min-height: 0; }
-.today h2 { margin: 24px 0 6px; font-size: 17px; }
+aside.today { overflow-y: auto; min-height: 0; }
+aside.today h2 { margin: 24px 0 6px; font-size: 17px; }
 .date { display: flex; align-items: center; gap: 14px; padding: 4px 0 10px; }
 .date b { font: 600 58px/1 var(--display); color: var(--amber); }
 .date span { line-height: 1.3; }
@@ -190,6 +194,14 @@ blockquote { margin: 12px 0; padding: 14px 18px; border-left: 3px solid var(--am
 .alert span { flex: 1; overflow-wrap: anywhere; }
 .alert.problem { background: #5b1f33; color: #f3eee3; }
 dialog { border: 0; border-radius: 12px; padding: 24px; max-width: 420px; background: var(--bubble); color: var(--bubble-text); overflow-wrap: anywhere; }
+dialog h2 { margin: 0; }
+dialog .field { color: inherit; }
+dialog select { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #0f1736; font: inherit; }
+dialog .stack p { margin: 0; }
+dialog a { color: inherit; }
+.problem-text { font-weight: 600; }
+.problem-text:empty { display: none; }
+.closed { padding: 40px; }
 dialog::backdrop { background: rgb(10 16 41 / .75); }
 dialog p { margin: 0 0 18px; white-space: pre-line; max-height: 60vh; overflow-y: auto; }
 dialog .quiet { color: var(--bubble-text); box-shadow: inset 0 0 0 1px var(--line); }
@@ -199,7 +211,7 @@ dialog .quiet:hover { background: rgb(0 0 0 / .08); }
 @media (max-width: 1280px) {
   .home { grid-template-columns: minmax(230px, .7fr) minmax(0, 1.3fr); height: auto; }
   .stage, .chat { height: calc(100dvh - 100px); }
-  .today { grid-column: 1 / -1; }
+  aside.today { grid-column: 1 / -1; }
   main { overflow-y: auto; }
 }
 @media (max-width: 820px) {
@@ -211,6 +223,8 @@ dialog .quiet:hover { background: rgb(0 0 0 / .08); }
   .count { position: absolute; top: 2px; right: 8px; font-size: 11px; min-width: 18px; }
   .view { flex: 1; }
   .top { padding: 12px 16px 8px; }
+  #now { display: none; }
+  .langs { margin-left: auto; }
   #alerts { padding: 0 16px; }
   main { padding: 0 16px 16px; }
   .home, .split { display: flex; flex-direction: column; gap: 20px; }

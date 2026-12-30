@@ -14,9 +14,9 @@ from contextlib import closing
 from datetime import date, datetime
 from pathlib import Path
 
+from paths import DATA
 from storage import Storage
 
-DATA = Path(__file__).parent / "data"
 KEEP = 7
 NAME = re.compile(r"agent-(\d{4}-\d{2}-\d{2})\.db")
 

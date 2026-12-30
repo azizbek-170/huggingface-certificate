@@ -1,66 +1,81 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 640">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="40%" r="75%">
-      <stop offset="0" stop-color="#2b3a52"/>
-      <stop offset="1" stop-color="#0a1024"/>
+    <radialGradient id="bg" cx="0.5" cy="0.42" r="0.75">
+      <stop offset="0" stop-color="#2f4a8f"/><stop offset="0.6" stop-color="#1b2a5c"/><stop offset="1" stop-color="#111a3d"/>
     </radialGradient>
-    <linearGradient id="metal" x1="0" y1="0" x2="0.4" y2="1">
-      <stop offset="0" stop-color="#f4f7fa"/>
-      <stop offset="0.45" stop-color="#9aa6b5"/>
-      <stop offset="1" stop-color="#4a5566"/>
-    </linearGradient>
-    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#d7dee7"/>
-      <stop offset="0.5" stop-color="#7d8898"/>
-      <stop offset="1" stop-color="#2d3542"/>
-    </linearGradient>
-    <radialGradient id="lens" cx="50%" cy="50%" r="50%">
-      <stop offset="0" stop-color="#2a1404"/>
-      <stop offset="0.55" stop-color="#1a1f2b"/>
-      <stop offset="1" stop-color="#ff9a2e"/>
+    <radialGradient id="white" cx="0.36" cy="0.24" r="0.9">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#e9eef7"/><stop offset="0.85" stop-color="#b9c6de"/><stop offset="1" stop-color="#8fa1c4"/>
     </radialGradient>
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="5" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
+    <radialGradient id="blue" cx="0.36" cy="0.26" r="0.9">
+      <stop offset="0" stop-color="#5b8ce6"/><stop offset="0.55" stop-color="#2a55b0"/><stop offset="1" stop-color="#152f6e"/>
+    </radialGradient>
+    <linearGradient id="visor" x1="0" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#27325c"/><stop offset="0.45" stop-color="#0c1330"/><stop offset="1" stop-color="#060a1c"/>
+    </linearGradient>
+    <radialGradient id="amber" cx="0.4" cy="0.32" r="0.8">
+      <stop offset="0" stop-color="#fff3cf"/><stop offset="0.45" stop-color="#ffc04d"/><stop offset="1" stop-color="#ee8f12"/>
+    </radialGradient>
+    <linearGradient id="eye" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c9fff6"/><stop offset="1" stop-color="#3fd9c6"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="13"/></filter>
+    <filter id="blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
   </defs>
 
   <rect width="512" height="640" fill="url(#bg)"/>
-  <circle cx="80" cy="90" r="40" fill="#ffb347" opacity="0.25"/>
-  <circle cx="440" cy="60" r="26" fill="#ffb347" opacity="0.3"/>
-  <circle cx="470" cy="420" r="60" fill="#4fb8ff" opacity="0.12"/>
+  <g transform="translate(10 20) scale(0.94)">
+  <circle cx="256" cy="270" r="205" fill="#5f8df0" opacity="0.13"/>
+  <ellipse cx="256" cy="592" rx="160" ry="17" fill="#050a1e" opacity="0.6" filter="url(#soft)"/>
 
-  <!-- Hologram panel -->
-  <rect x="368" y="250" width="110" height="90" rx="8" fill="#4fb8ff" opacity="0.18" stroke="#8fd8ff" stroke-width="2"/>
-  <line x1="384" y1="278" x2="460" y2="278" stroke="#8fd8ff" stroke-width="3" opacity="0.8"/>
-  <line x1="384" y1="300" x2="446" y2="300" stroke="#8fd8ff" stroke-width="3" opacity="0.6"/>
-  <line x1="384" y1="322" x2="430" y2="322" stroke="#8fd8ff" stroke-width="3" opacity="0.5"/>
+  <!-- oyoqlar -->
+  <rect x="174" y="498" width="66" height="82" rx="30" fill="url(#white)"/>
+  <rect x="272" y="498" width="66" height="82" rx="30" fill="url(#white)"/>
+  <path d="M158 592c0-28 20-42 48-42s48 14 48 42z" fill="url(#blue)"/>
+  <path d="M258 592c0-28 20-42 48-42s48 14 48 42z" fill="url(#blue)"/>
 
-  <!-- Shoulders and chest -->
-  <path d="M40 640 L40 480 C40 400 120 360 210 360 L300 360 C390 360 470 400 470 480 L470 640 Z" fill="url(#body)"/>
-  <path d="M170 420 L260 420 L280 470 L250 560 L180 560 L150 470 Z" fill="#3a4351" stroke="#9aa6b5" stroke-width="2"/>
-  <rect x="200" y="470" width="60" height="16" rx="6" fill="#ff9a2e" filter="url(#glow)"/>
-  <rect x="120" y="440" width="22" height="8" rx="4" fill="#ff9a2e" opacity="0.8"/>
-  <rect x="340" y="440" width="22" height="8" rx="4" fill="#ff9a2e" opacity="0.8"/>
+  <!-- chap qo'l: pastda -->
+  <path d="M158 418c-32 12-46 42-42 76" fill="none" stroke="#a9b8d6" stroke-width="42" stroke-linecap="round"/>
+  <path d="M154 412c-32 12-46 42-42 74" fill="none" stroke="#f1f5fc" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="117" cy="506" r="27" fill="url(#blue)"/>
 
-  <!-- Neck -->
-  <path d="M212 300 L296 300 L300 366 L208 366 Z" fill="#2a313d"/>
-  <line x1="218" y1="320" x2="290" y2="320" stroke="#ff9a2e" stroke-width="3" opacity="0.7"/>
-  <line x1="216" y1="340" x2="292" y2="340" stroke="#9aa6b5" stroke-width="2" opacity="0.5"/>
+  <!-- o'ng qo'l: salom beradi -->
+  <path d="M346 432c56 4 100-22 114-72" fill="none" stroke="#a9b8d6" stroke-width="42" stroke-linecap="round"/>
+  <path d="M346 426c52 4 94-20 108-66" fill="none" stroke="#f1f5fc" stroke-width="26" stroke-linecap="round"/>
+  <g transform="translate(32 8)">
+  <g stroke="#2a55b0" stroke-width="19" stroke-linecap="round">
+    <path d="M408 322l-20-14"/><path d="M418 308l-7-32"/><path d="M436 306l5-34"/><path d="M451 314l20-26"/>
+  </g>
+  <circle cx="432" cy="330" r="31" fill="url(#blue)"/>
+  <circle cx="432" cy="331" r="12" fill="url(#amber)"/>
+  </g>
 
-  <!-- Head (side view, face turned right) -->
-  <path d="M130 220 C130 120 200 64 280 72 C336 78 366 124 368 180 L370 236 C370 262 356 280 334 288 L322 298 C312 318 292 322 262 322 L196 322 C160 322 130 290 130 240 Z" fill="url(#metal)"/>
-  <path d="M170 110 C220 84 300 90 336 130" fill="none" stroke="#ffffff" stroke-width="5" opacity="0.6" stroke-linecap="round"/>
-  <path d="M250 80 C292 96 318 140 318 190" fill="none" stroke="#5a6678" stroke-width="2" opacity="0.6"/>
-  <path d="M142 250 C170 270 230 272 300 258" fill="none" stroke="#5a6678" stroke-width="2" opacity="0.5"/>
+  <!-- tana -->
+  <path d="M154 446c0-50 42-74 102-74s102 24 102 74c0 58-40 96-102 96s-102-38-102-96z" fill="url(#white)"/>
+  <path d="M176 492c44 18 116 18 160 0-14 32-42 50-80 50s-66-18-80-50z" fill="url(#blue)"/>
+  <circle cx="256" cy="440" r="34" fill="#152f6e"/>
+  <circle cx="256" cy="440" r="25" fill="url(#amber)" filter="url(#glow)"/>
+  <!-- ichidagi Z: Zukkobek -->
+  <path d="M246 430h20l-20 20h20" fill="none" stroke="#5a3204" stroke-width="5.500" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- Eye lens with orange rings -->
-  <circle cx="200" cy="200" r="58" fill="#1a2130"/>
-  <circle cx="200" cy="200" r="50" fill="none" stroke="#c9d2de" stroke-width="6"/>
-  <circle cx="200" cy="200" r="40" fill="none" stroke="#ff9a2e" stroke-width="7" filter="url(#glow)"/>
-  <circle cx="200" cy="200" r="26" fill="url(#lens)"/>
-  <circle cx="200" cy="200" r="12" fill="#0b0f18"/>
+  <!-- bosh -->
+  <ellipse cx="256" cy="380" rx="76" ry="13" fill="#0b1433" opacity="0.4" filter="url(#blur)"/>
+  <path d="M256 128V88" stroke="#a9b8d6" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="256" cy="74" r="19" fill="url(#amber)" filter="url(#glow)"/>
+  <rect x="68" y="212" width="50" height="88" rx="25" fill="url(#blue)"/>
+  <rect x="394" y="212" width="50" height="88" rx="25" fill="url(#blue)"/>
+  <rect x="90" y="122" width="332" height="258" rx="118" fill="url(#white)"/>
+  <path d="M150 156c30-18 64-24 104-24" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity="0.95"/>
+  <rect x="124" y="172" width="264" height="168" rx="78" fill="url(#visor)" stroke="#8fa1c4" stroke-width="4"/>
+  <path d="M152 224c8-22 26-34 54-36" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity="0.3"/>
 
-  <!-- Blue LED eye -->
-  <ellipse cx="312" cy="222" rx="16" ry="5" fill="#5fd3ff" filter="url(#glow)"/>
+  <!-- yuz -->
+  <g filter="url(#glow)">
+    <rect x="182" y="218" width="36" height="54" rx="18" fill="url(#eye)"/>
+    <rect x="294" y="218" width="36" height="54" rx="18" fill="url(#eye)"/>
+    <path d="M230 288c14 17 38 17 52 0" fill="none" stroke="#5fe6d5" stroke-width="9" stroke-linecap="round"/>
+  </g>
+  <circle cx="193" cy="233" r="6" fill="#fff"/><circle cx="305" cy="233" r="6" fill="#fff"/>
+  <ellipse cx="162" cy="290" rx="13" ry="7" fill="#ffb03a" opacity="0.5"/><ellipse cx="350" cy="290" rx="13" ry="7" fill="#ffb03a" opacity="0.5"/>
+  </g>
 </svg>

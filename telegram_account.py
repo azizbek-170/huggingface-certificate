@@ -19,14 +19,17 @@ from typing import Annotated, Any
 
 from pydantic import Field
 
-ROOT = Path(__file__).parent
+from paths import DATA, ENV_FILE, INSTALLED
+
 # Kirish belgisi. U akkauntga to'liq yo'l ochadi, shuning uchun faqat data/ da turadi.
-SESSION_FILE = ROOT / "data" / "telegram_session.txt"
+SESSION_FILE = DATA / "telegram_session.txt"
 TIMEOUT = 40  # soniya
 MAX_SHOWN = 5  # bir nechta odam mos kelsa, shuncha ism ko'rsatiladi
 
 NOT_READY = (
-    "Telegram akkaunt ulanmagan. Azizbek terminalda bir marta "
+    "Bu versiyada Telegram akkauntni ulab bo'lmaydi."
+    if INSTALLED
+    else "Telegram akkaunt ulanmagan. Foydalanuvchi terminalda bir marta "
     "`python telegram_account.py` ni ishga tushirib, akkauntiga kirishi kerak."
 )
 
@@ -238,7 +241,7 @@ def main() -> int:
     from dotenv import dotenv_values
 
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    account = TelegramAccount.from_env(dotenv_values(ROOT / ".env"))
+    account = TelegramAccount.from_env(dotenv_values(ENV_FILE))
     if not account.configured:
         print(
             "Avval https://my.telegram.org saytida API kalit oling va .env ga yozing:\n"

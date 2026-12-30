@@ -13,11 +13,14 @@ import time
 import webbrowser
 from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlparse
 
 from pydantic import Field
+
+from desktop import NO_WINDOW
 
 # Ruxsat berilgan ilovalar: foydalanuvchi nomi -> Windows Start menyusidagi ID.
 # Bu ID'lar Get-StartApps bilan tekshirilgan. None bo'lsa, u papka (Hujjatlar) sifatida ochiladi.
@@ -84,7 +87,7 @@ class ComputerTools:
         self.open_path = open_path or _open_path
         self.open_url = open_url or webbrowser.open
         self.press = press or _press_key
-        self.run = run or subprocess.run
+        self.run = run or partial(subprocess.run, creationflags=NO_WINDOW)
         self.shots_dir = shots_dir
         self.see = see  # (savol, rasm) -> javob; None bo'lsa, model rasmni ko'ra olmaydi
         self.wait = wait

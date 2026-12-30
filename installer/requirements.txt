@@ -1,0 +1,3 @@
+# Faqat .exe yig'ish uchun kerak
+-r ../requirements.txt
+pyinstaller==6.22.3

@@ -16,14 +16,14 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 from agent import Agent
+from i18n import DEFAULT_LANG, language_rules
 from llm import LLMError, create_llm
+from paths import DATA, ENV_FILE, ROOT
 from settings import load_settings, style_prompt
 from storage import Storage
 from telegram_account import TelegramAccount
 from tools import build_tools, current_context, now
 
-ROOT = Path(__file__).resolve().parent
-DATA = ROOT / "data"  # shaxsiy ma'lumotlar, GitHub'ga tushmaydi
 EXIT_WORDS = {"chiqish", "exit", "quit"}
 
 ImportantDates = list[tuple[date, str]]
@@ -52,12 +52,13 @@ def load_profile(folder: Path = DATA) -> str:
     return path.read_text(encoding="utf-8").strip() if path.exists() else ""
 
 
-def build_system_prompt(profile: str = "") -> str:
-    """system.md ga profilni qo'shadi."""
+def build_system_prompt(profile: str = "", name: str = "", lang: str = DEFAULT_LANG) -> str:
+    """system.md ga foydalanuvchining ismi, profili va tilini qo'shadi."""
     prompt = (ROOT / "prompts" / "system.md").read_text(encoding="utf-8").strip()
+    prompt = prompt.replace("{{ISM}}", name or "foydalanuvchi")
     if profile:
-        prompt += f"\n\nAzizbek o'zi haqida yozgan:\n{profile}"
-    return prompt
+        prompt += f"\n\nFoydalanuvchi o'zi haqida yozgan:\n{profile}"
+    return prompt + language_rules(lang)
 
 
 def ask_permission(question: str) -> bool:
@@ -96,7 +97,7 @@ def main(env: Mapping[str, str | None] | None = None) -> int:
         stream.reconfigure(encoding="utf-8", errors="replace")
 
     if env is None:
-        env = dotenv_values(ROOT / ".env")
+        env = dotenv_values(ENV_FILE)
     try:
         llm = create_llm(env)
         dates = parse_important_dates(env.get("IMPORTANT_DATES") or "")
@@ -106,7 +107,8 @@ def main(env: Mapping[str, str | None] | None = None) -> int:
 
     storage = Storage(DATA / "agent.db")
     storage.import_dates(dates)
-    system = build_system_prompt(load_profile()) + style_prompt(load_settings(DATA)["style"])
+    settings = load_settings(DATA)
+    system = build_system_prompt(load_profile(), settings["name"]) + style_prompt(settings["style"])
     agent = Agent(
         llm,
         build_tools(storage, getattr(llm, "see", None), TelegramAccount.from_env(env)),

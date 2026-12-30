@@ -1,6 +1,6 @@
 # Zukkobek: a personal AI agent
 
-A small personal assistant that answers in Uzbek, in a browser window or in the terminal. It keeps tasks, notes and reminders, counts the days until important dates, answers questions from your own documents, reads Uzbek news headlines, opens YouTube videos, does arithmetic and helps with studying. After asking for permission it can also open an app, look at the screen once or write to a Telegram contact.
+A small personal assistant that answers in Uzbek, Russian or English, in a browser window or in the terminal. It keeps tasks, notes and reminders, counts the days until important dates, answers questions from your own documents, reads news headlines, opens YouTube videos, does arithmetic and helps with studying. After asking for permission it can also open an app, look at the screen once or write to a Telegram contact.
 
 The agent loop is written by hand, without an agent framework, to show how agents work.
 
@@ -77,7 +77,7 @@ Fill in `.env`:
 
 Hugging Face and Claude are paid. OpenRouter has paid models and free ones with a daily request limit. Gemini has a free tier too; Google may use free-tier conversations to improve its products. The model must support tool calling.
 
-The owner's name, Azizbek, is written in `prompts/system.md` and in a few messages in the code. Search for it and put your own name there.
+Set your name on the Settings page. You can also enter an AI key there: it is tested with one request and then written to `.env`.
 
 To save requests, the current time and open tasks are sent with every question, and a short, single-purpose question ends right after its tool if the result is already a complete answer (`ready=True` in `tools.py`). Everything else goes through the full loop.
 
@@ -104,6 +104,14 @@ In the terminal, add `--debug` to see every action (`Amal`) and its result (`Nat
 ```powershell
 .venv\Scripts\python evals\run_evals.py
 ```
+
+### Languages
+
+Choose UZ, RU or EN at the top of the window. The window, the answers, speech recognition, the reading voice, the news sources and the Telegram bot all switch to that language, and the chat is kept. The terminal version stays in Uzbek.
+
+Texts are written in Uzbek in the code and translated in `web/tarjima.json` (`"Uzbek": ["Russian", "English"]`). `tests/test_i18n.py` fails if a text has no translation.
+
+In Uzbek, some tool results are shown directly without asking the model again. In Russian and English the model always writes the answer, so such questions use one more request.
 
 ## Limits
 
@@ -151,6 +159,8 @@ The code is under the [MIT License](LICENSE). The voice models and the word list
 
 ## O'zbekcha
 
+Oynaning tepasida UZ, RU va EN tugmalari bor: yozuvlar, javoblar va ovoz tanlangan tilga o'tadi.
+
 Zukkobek shaxsiy AI agent, brauzer oynasida yoki terminalda ishlaydi. U vazifa va eslatmalarni yuritadi, muhim sanagacha necha kun qolganini aytadi, konspektingizdan javob topadi, yangiliklarni ko'rsatadi, hisoblaydi va o'qishga yordam beradi.
 
 1. Yuqoridagi **Setup** buyruqlarini bajaring.
@@ -178,3 +188,14 @@ Kirish belgisi `data/telegram_session.txt` da turadi. U akkauntingizga to'liq yo
 - **Suhbat** `data/agent.db` da saqlanadi va agent qayta ochilganda davom etadi. LLM'ga faqat oxirgi 10 ta savol-javob yuboriladi. "Yangi suhbat" tugmasi (Telegram'da `/yangi`) uni o'chiradi.
 - **Zaxira nusxa** har kuni `data/zaxira/` ga olinadi, oxirgi 7 tasi saqlanadi. Ro'yxat: `python backup.py`. Tiklash (avval agentni yoping): `python backup.py 2030-01-31`.
 - **Avtomatik ishga tushish** Sozlamalar sahifasida yoqiladi (faqat Windows).
+
+## Building the Windows installer
+
+The installed program needs no Python. Its data and keys are kept in `%LOCALAPPDATA%\Zukkobek`, outside the program folder. `.env` and `data/` of this project are never packed.
+
+```powershell
+.venv\Scripts\python -m pip install -r installer\requirements.txt
+.venv\Scripts\python -m PyInstaller installer\zukkobek.spec --noconfirm
+```
+
+Then compile `installer\zukkobek.iss` with [Inno Setup 7](https://jrsoftware.org/isinfo.php). The result is `installer\Output\Zukkobek-Setup.exe`. Sending messages from your own Telegram account is not available in the installed program yet.

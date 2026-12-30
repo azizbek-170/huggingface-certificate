@@ -116,13 +116,13 @@ def explain_stop(reason: str | None) -> str:
 def explain_status(status: int, key_name: str, details: str) -> str:
     """HTTP xato kodini o'zbekcha tushuntiradi."""
     if status == 401 or "auth key" in details.lower() or "api key" in details.lower():
-        return f"Kalit noto'g'ri yoki eskirgan. .env dagi {key_name} ni tekshiring."
+        return f"Kalit noto'g'ri yoki eskirgan. {key_name} ni Sozlamalar sahifasida yoki .env faylida yangilang."
     if status == 402:
         return "Hisobingizda kredit tugagan. LLM xizmati saytida hisobni to'ldiring."
     if status == 403:
         return f"Bu kalitga ruxsat yetarli emas. {key_name} ruxsatlarini tekshiring."
     if status == 404:
-        return "Model topilmadi. .env dagi LLM_MODEL nomini tekshiring."
+        return "Model topilmadi. LLM_MODEL nomini Sozlamalar sahifasida yoki .env faylida tekshiring."
     if status == 429 and "per-day" in details:  # OpenRouter'ning kunlik bepul limiti
         return (
             "Bugungi bepul so'rovlar limiti tugadi. U har kuni soat 05:00 da "
@@ -137,7 +137,7 @@ def explain_status(status: int, key_name: str, details: str) -> str:
     if status == 429:
         return (
             "So'rovlar limiti tugadi yoki model hozir band. Biroz kutib, qayta urining "
-            "yoki .env dagi LLM_MODEL ga boshqa model yozing."
+            "yoki boshqa model tanlang (LLM_MODEL)."
         )
     if status >= 500:
         return f"LLM xizmatida vaqtincha nosozlik bor (kod {status}). Keyinroq urining."
@@ -422,17 +422,27 @@ class ClaudeLLM:
 # ---------- Tanlash ----------
 
 
+# Kalitning .env dagi nomi va haqiqiy kalit nima bilan boshlanishi.
+KEYS = {
+    "huggingface": ("HF_TOKEN", "hf_"),
+    "claude": ("ANTHROPIC_API_KEY", "sk-ant-"),
+    "openrouter": ("OPENROUTER_API_KEY", "sk-or-"),
+    "gemini": ("GEMINI_API_KEY", "A"),
+}
+
+# Oynada kalit kiritilganda ishlatiladigan modellar (README.md dagi namunalar).
+DEFAULT_MODELS = {
+    "gemini": "gemini-3.5-flash-lite",
+    "openrouter": "google/gemma-4-31b-it:free, nvidia/nemotron-3.5-super-vl:free",
+    "huggingface": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "claude": "claude-opus-5-6",
+}
+
+
 def create_llm(env: Mapping[str, str | None]) -> LLM:
     """.env dagi sozlamaga qarab kerakli LLM'ni yaratadi."""
     provider = (env.get("LLM_PROVIDER") or "huggingface").strip().lower()
-    # Kalit nomi va haqiqiy kalit nima bilan boshlanishi.
-    keys = {
-        "huggingface": ("HF_TOKEN", "hf_"),
-        "claude": ("ANTHROPIC_API_KEY", "sk-ant-"),
-        "openrouter": ("OPENROUTER_API_KEY", "sk-or-"),
-        "gemini": ("GEMINI_API_KEY", "A"),
-    }
-    if provider not in keys:
+    if provider not in KEYS:
         raise LLMError(
             f"LLM_PROVIDER noto'g'ri: {provider}. "
             "'huggingface', 'claude', 'openrouter' yoki 'gemini' yozing."
@@ -442,7 +452,7 @@ def create_llm(env: Mapping[str, str | None]) -> LLM:
     if not model:
         raise LLMError(".env faylida LLM_MODEL yozilmagan. Namunalar README.md da bor.")
 
-    key_name, start = keys[provider]
+    key_name, start = KEYS[provider]
     key = (env.get(key_name) or "").strip()
     if not key:
         raise LLMError(f".env faylida {key_name} yozilmagan. Kalitni o'sha yerga yozing.")

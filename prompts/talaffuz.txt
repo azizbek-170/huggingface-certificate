@@ -1,4 +1,4 @@
 # Ovoz biror so'zni noto'g'ri o'qisa, shu yerga yozing: yozilishi = o'qilishi
 # Masalan:
-#   Codify = Kodifay
+#   GitHub = Githab
 # Dasturni qayta ochish shart emas.

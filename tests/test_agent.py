@@ -285,7 +285,7 @@ def test_rule_is_remembered_and_listed(storage, all_tools):
     assert "qoidani eslab qoldim" in answer
     context = tools.current_context(storage)
     assert f"- {rule}" in context
-    assert "Azizbekning qoidalari" in context
+    assert "Foydalanuvchining qoidalari" in context
     assert "takrorlama" not in context  # so'z tuzatishlari bo'lmagani uchun
     [item] = storage.list_corrections("qoida")
     storage.delete_correction(item["id"])

@@ -14,9 +14,13 @@ from pathlib import Path
 FOLDER = Path(__file__).resolve().parent.parent / "prompts"
 MAX_TEXT = 1500  # juda uzun javobning faqat boshi o'qiladi
 MAX_PIECE = 150  # o'zbekcha ovoz qisqa bo'laklarni yaxshi o'qiydi
-MONTHS = (
-    "yanvar fevral mart aprel may iyun iyul avgust sentabr oktabr noyabr dekabr"
-).split()
+MONTHS = {
+    "uz": "yanvar fevral mart aprel may iyun iyul avgust sentabr oktabr noyabr dekabr".split(),
+    "ru": "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split(),
+    "en": "January February March April May June July August September October November December".split(),
+}
+DATES = {"uz": "{y}-yil {d}-{m}", "ru": "{d} {m} {y} года", "en": "{m} {d}, {y}"}
+OR = {"uz": "yoki", "ru": "или", "en": "or"}
 MARKS = "'’ʻʼ‘"
 WORD = re.compile(rf"[A-Za-z]+(?:[{MARKS}][A-Za-z]+)*")
 CONTRACTIONS = {"s", "t", "re", "ll", "ve", "d", "m"}  # it's, don't, we're
@@ -38,13 +42,17 @@ SCRIPTS = {
     "hi": r"[\u0900-\u097f]",
     "el": r"[\u0370-\u03ff]",
 }
-SIGNS = {"+": "qo'shuv", "-": "ayiruv", "−": "ayiruv", "*": "karra", "×": "karra",
-         "/": "bo'lingan", "÷": "bo'lingan", "=": "teng"}  # fmt: skip
+SIGNS = {
+    "uz": {"+": "qo'shuv", "-": "ayiruv", "*": "karra", "/": "bo'lingan", "=": "teng"},
+    "ru": {"+": "плюс", "-": "минус", "*": "умножить на", "/": "разделить на", "=": "равно"},
+    "en": {"+": "plus", "-": "minus", "*": "times", "/": "divided by", "=": "equals"},
+}
+SAME_SIGNS = {"−": "-", "×": "*", "÷": "/"}
 
 # "O'qilishi: ay nou" ko'z uchun yozilgan, uni ovoz buzib o'qiydi. Sarlavha alohida
 # qatorda bo'lsa, keyingi bo'sh qatorgacha tashlab ketiladi.
 READING = re.compile(
-    rf"^[ \t*•-]*o[{MARKS}]?qilishi[*\s]*:[ \t*]*(?:\S.*|\n(?:.*\S.*(?:\n|$))*)",
+    rf"^[ \t*•-]*(?:o[{MARKS}]?qilishi|произношение|pronunciation)[*\s]*:[ \t*]*(?:\S.*|\n(?:.*\S.*(?:\n|$))*)",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -69,13 +77,17 @@ def own_words() -> dict[str, str]:
     return {written.strip(): spoken.strip() for written, spoken in pairs}
 
 
-def split_languages(text: str, learned: dict[str, str] | None = None) -> list[Segment]:
+def split_languages(
+    text: str, learned: dict[str, str] | None = None, lang: str = "uz"
+) -> list[Segment]:
     """Javobni o'qiladigan bo'laklarga bo'ladi.
 
-    learned: suhbatda foydalanuvchi tuzatgan talaffuzlar.
+    learned: suhbatda foydalanuvchi tuzatgan talaffuzlar. lang: javobning asosiy tili.
     """
+    text = _clean(text, lang)
+    if lang != "uz":
+        return _split_by_letters(_replace_words(text, learned or {}), lang)
     words = own_words() | (learned or {})
-    text = _clean(text)
     segments: list[Segment] = []
     position = 0
     for start, end, lang in _foreign_parts(text):
@@ -86,19 +98,39 @@ def split_languages(text: str, learned: dict[str, str] | None = None) -> list[Se
     return segments
 
 
-def speech_text(text: str, learned: dict[str, str] | None = None) -> str:
+def _split_by_letters(text: str, base: str) -> list[Segment]:
+    """Ruscha yoki inglizcha javob: boshqa yozuvdagi joylarni o'z tilining ovozi o'qiydi."""
+    letters = {"en": "[A-Za-z]"} | SCRIPTS
+    del letters[base]
+    parts = sorted(
+        (*match.span(), lang)
+        for lang, letter in letters.items()
+        for match in re.finditer(rf"{letter}+(?:[ ,.!?'’-]+{letter}+)*[.!?]?", text)
+    )
+    segments: list[Segment] = []
+    position = 0
+    for start, end, lang in parts:
+        segments += _pieces(text[position:start], base)
+        segments.append((lang, text[start:end].strip()))
+        position = end
+    return segments + _pieces(text[position:], base)
+
+
+def speech_text(
+    text: str, learned: dict[str, str] | None = None, lang: str = "uz"
+) -> str:
     """Hamma tilni biladigan bitta ovoz uchun matn: bo'laklarga ajratilmaydi."""
-    return _replace_words(_clean(text), learned or {}).replace("<", " ").strip()
+    return _replace_words(_clean(text, lang), learned or {}).replace("<", " ").strip()
 
 
-def _clean(text: str) -> str:
+def _clean(text: str, lang: str = "uz") -> str:
     """O'qib bo'lmaydigan narsalarni olib tashlaydi: kod, havola, belgilar."""
     text = re.sub(r"```.*?(```|$)", " ", text, flags=re.DOTALL)
     text = READING.sub("", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)  # [matn](havola) -> matn
     text = re.sub(r"https?://\S+", " ", text)
-    text = re.sub(r"(?<=\d) ?([+\-−*×/÷=]) ?(?=\d)", _sign, _fix_dates(text))
-    text = re.sub(r"(?<=\w) / (?=\w)", " yoki ", text)  # olma / nok -> olma yoki nok
+    text = re.sub(r"(?<=\d) ?([+\-−*×/÷=]) ?(?=\d)", lambda m: _sign(m, lang), _fix_dates(text, lang))
+    text = re.sub(r"(?<=\w) / (?=\w)", f" {OR[lang]} ", text)  # olma / nok -> olma yoki nok
     text = re.sub(r"[*_`#|>]|[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", " ", text)
     text = re.sub(r"^\s*[-•] ", "", text, flags=re.MULTILINE)
     # Ro'yxatdagi har qator alohida gap bo'lib o'qiladi.
@@ -109,21 +141,21 @@ def _clean(text: str) -> str:
     return text
 
 
-def _sign(match: re.Match[str]) -> str:
+def _sign(match: re.Match[str], lang: str) -> str:
     """7 * 8 = 56 -> 7 karra 8 teng 56. Lekin 3-5 kun va 1/2 o'zicha qoladi."""
     if match[0] in ("-", "/"):
         return match[0]
-    return f" {SIGNS[match[1]]} "
+    return f" {SIGNS[lang][SAME_SIGNS.get(match[1], match[1])]} "
 
 
-def _fix_dates(text: str) -> str:
+def _fix_dates(text: str, lang: str) -> str:
     """2027-02-02 -> 2027-yil 2-fevral"""
 
     def spoken(match: re.Match[str]) -> str:
         year, month, day = (int(part) for part in match.groups())
         if not 1 <= month <= 12:
             return match[0]
-        return f"{year}-yil {day}-{MONTHS[month - 1]}"
+        return DATES[lang].format(y=year, d=day, m=MONTHS[lang][month - 1])
 
     return re.sub(r"\b(\d{4})-(\d{2})-(\d{2})\b", spoken, text)
 
@@ -138,7 +170,10 @@ def _replace_words(text: str, words: dict[str, str]) -> str:
 
 def _uzbek_pieces(text: str, words: dict[str, str]) -> list[Segment]:
     """O'zbekcha matnni gaplar bo'yicha bo'ladi. Birinchi gap alohida: ovoz tez boshlanadi."""
-    text = _replace_words(text, words)
+    return _pieces(_replace_words(text, words), "uz")
+
+
+def _pieces(text: str, lang: str) -> list[Segment]:
     text = text.lstrip(' "“”„«»,.:;?!)').rstrip(' "“”„«»,(')
     pieces: list[str] = []
     for sentence in re.split(r"(?<=[.!?])\s+(?=\D)", text):
@@ -146,7 +181,7 @@ def _uzbek_pieces(text: str, words: dict[str, str]) -> list[Segment]:
             pieces[-1] += " " + sentence
         else:
             pieces.append(sentence)
-    return [("uz", piece) for piece in pieces if re.search(r"\w", piece)]
+    return [(lang, piece) for piece in pieces if re.search(r"\w", piece)]
 
 
 # ---------- Boshqa tildagi joylar ----------
