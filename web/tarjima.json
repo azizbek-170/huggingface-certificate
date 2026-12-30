@@ -92,7 +92,7 @@
   "Zukkobek eslatmasi": ["Напоминание Zukkobek", "Zukkobek reminder"],
 
   "Hujjatlar": ["Документы", "Documents"],
-  "Konspekt yoki kitob yuklang, keyin u haqida savol bering. PDF, DOCX, TXT va MD, 10 MB gacha.": ["Загрузите конспект или книгу и задавайте по ним вопросы. PDF, DOCX, TXT и MD, до 10 МБ.", "Upload study notes or a book, then ask questions about it. PDF, DOCX, TXT and MD, up to 10 MB."],
+  "Konspekt yoki kitob yuklang, keyin u haqida savol bering. PDF, DOCX, TXT, MD, HTML va CSV, 10 MB gacha.": ["Загрузите конспект или книгу и задавайте по ним вопросы. PDF, DOCX, TXT, MD, HTML и CSV, до 10 МБ.", "Upload study notes or a book, then ask questions about it. PDF, DOCX, TXT, MD, HTML and CSV, up to 10 MB."],
   "Hujjat yuklash": ["Загрузить документ", "Upload document"],
   "Yuklangan: {0}": ["Загружено: {0}", "Uploaded: {0}"],
   "\"{0}\" hujjati o'chirilsinmi?": ["Удалить документ «{0}»?", "Delete the document \"{0}\"?"],

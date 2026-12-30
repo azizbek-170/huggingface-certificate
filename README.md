@@ -18,7 +18,8 @@ The loop ends when the LLM answers without asking for a tool. It also stops afte
 | `llm.py` | One interface for Hugging Face, Claude, OpenRouter and Gemini |
 | `tools.py` | Tools; schemas are generated from the Python functions |
 | `storage.py` | Tasks and notes in SQLite |
-| `documents.py` | Reading and searching PDF, DOCX, TXT and MD files |
+| `documents.py` | Reading and searching PDF, DOCX, TXT, MD, HTML and CSV files |
+| `chunking.py` | Splitting documents into parts that keep their heading, table title and column names |
 | `news.py` | Headlines from public RSS feeds |
 | `youtube.py` | Finds a YouTube video and opens it in the browser |
 | `voice/gemini.py` | Reads answers aloud with Gemini Live, one voice for every language |

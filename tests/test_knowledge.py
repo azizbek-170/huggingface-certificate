@@ -8,7 +8,8 @@ import pytest
 
 import news
 import tools
-from documents import CHUNK_SIZE, DocumentError, read_document, split_text
+from chunking import CHUNK_SIZE, split_text
+from documents import DocumentError, read_document
 from tools import ToolError, run_tool
 
 # ----- Vaqtli eslatmalar -----
@@ -82,7 +83,7 @@ def test_search_names_file_and_place(storage, all_tools):
 
     answer = run_tool(all_tools, "search_documents", {"query": "lug'atlar nima"})
     assert "kalit va qiymat" in answer
-    assert "[python.txt, 3-qism]" in answer
+    assert "[python.txt, 4-qism]" in answer
     assert "buyruq emas" in answer
     assert "python.txt" in run_tool(all_tools, "search_documents", {"query": "kosmos"})
 
