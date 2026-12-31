@@ -73,7 +73,7 @@ def test_eval_stops_when_llm_is_down(capsys):
 
 def test_prompt_forbids_pretending_to_search_the_web():
     prompt = main.build_system_prompt()
-    assert "internetdan qidira olmaysan" in prompt
+    assert "Google qidiruvi yo'q" in prompt
     assert "Odam haqida" in prompt
 
 

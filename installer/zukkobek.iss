@@ -1,6 +1,6 @@
 ; Zukkobek-Setup.exe ni yig'ish: ISCC.exe /DAppFiles=<yig'ilgan papka> installer\zukkobek.iss
 ; Administrator huquqi kerak emas: faqat joriy foydalanuvchi uchun o'rnatiladi.
-#define Version "1.2.0"
+#define Version "1.3.0"
 #ifndef AppFiles
   #define AppFiles "..\dist\Zukkobek"
 #endif

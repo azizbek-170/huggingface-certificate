@@ -7,11 +7,12 @@ Suhbat faqat navbatlar chegarasidan kesiladi: tool chaqiruvi natijasiz qolmaslig
 import json
 from dataclasses import asdict, replace
 
-from llm import LLMReply, Message, Stop, ToolCall, ToolResult, ToolResults, UserMessage
+from llm import LLMReply, Message, Stop, ToolCall, ToolResult, ToolResults, UserMessage, plain_text
 from storage import Storage
 
 MAX_TURNS = 10  # LLM eski navbatlardan ko'pi bilan shuncha ko'radi
 MAX_CHARS = 12_000  # va hammasi shuncha belgidan oshmaydi
+MAX_PICTURE_TURNS = 2  # rasm shuncha oxirgi navbatda LLM'ga qayta ko'rsatiladi
 MAX_RESULT = 800  # eski tool natijasidan shuncha belgi yetarli
 
 
@@ -24,8 +25,8 @@ def split_turns(messages: list[Message]) -> list[list[Message]]:
     return turns
 
 
-def _light(turn: list[Message]) -> list[Message]:
-    """Eski navbatning yengil nusxasi: uzun natijalar qisqaradi."""
+def _light(turn: list[Message], keep_picture: bool) -> list[Message]:
+    """Eski navbatning yengil nusxasi: uzun natijalar qisqaradi, eski rasm olib tashlanadi."""
     result: list[Message] = []
     for message in turn:
         if isinstance(message, ToolResults):
@@ -40,6 +41,8 @@ def _light(turn: list[Message]) -> list[Message]:
         elif isinstance(message, LLMReply):
             # Asl javob faqat o'z navbatida kerak, keyin matn va chaqiruvlar yetadi.
             message = replace(message, raw=None)
+        elif isinstance(message, UserMessage) and not keep_picture:
+            message = UserMessage(plain_text(message.text))
         result.append(message)
     return result
 
@@ -49,8 +52,8 @@ def shorten(messages: list[Message]) -> list[Message]:
     *old, current = split_turns(messages)
     kept: list[list[Message]] = []
     size = 0
-    for turn in reversed(old[-MAX_TURNS:]):
-        light = _light(turn)
+    for age, turn in enumerate(reversed(old[-MAX_TURNS:])):
+        light = _light(turn, keep_picture=age < MAX_PICTURE_TURNS)
         size += len(dump_turn(light))
         # Bitta oldingi navbat doim qoladi, aks holda "buni davom ettir" tushunarsiz bo'ladi.
         if kept and size > MAX_CHARS:
@@ -65,7 +68,7 @@ def dump_turn(turn: list[Message]) -> str:
     for message in turn:
         match message:
             case UserMessage():
-                items.append({"user": message.text})
+                items.append({"user": plain_text(message.text)})  # rasmning o'zi saqlanmaydi
             case LLMReply():
                 calls = [asdict(call) for call in message.tool_calls]
                 items.append({"stop": message.stop.value, "text": message.text, "calls": calls})

@@ -34,6 +34,7 @@ import youtube
 from documents import search_chunks
 from storage import TIME_FORMAT, Storage, normalize
 from telegram_account import TelegramAccount
+from webpages import WebTools
 
 TIMEZONE = ZoneInfo("Asia/Tashkent")
 
@@ -163,6 +164,9 @@ ShortText = Annotated[
 ]
 
 
+REPEATS = {"kunlik": "Har kuni", "ish_kunlari": "Ish kunlari", "haftalik": "Har hafta"}
+
+
 def now() -> datetime:
     """Toshkent vaqti bo'yicha hozirgi sana va vaqt."""
     return datetime.now(TIMEZONE)
@@ -213,6 +217,25 @@ def days_until(
     if days == 0:
         return f"{target_date} - bu bugun."
     return f"Bugun {current}. {target_date} sanasi {-days} kun oldin o'tgan."
+
+
+def time_until(
+    target: Annotated[
+        Moment, Field(description="Vaqt, YYYY-MM-DD HH:MM formatida, masalan 2027-01-01 00:00")
+    ],
+) -> str:
+    """Hozirdan berilgan vaqtgacha necha kun, soat va daqiqa qolganini hisoblaydi.
+
+    Voqea bugun yoki ertaga bo'lsa yoki soat aniqligi kerak bo'lsa ishlat ("darsgacha
+    qancha qoldi", "Yangi yilgacha necha soat"). Soatni o'zing hisoblama.
+    """
+    minutes = math.ceil((target - now()).total_seconds() / 60)
+    if minutes <= 0:
+        return f"{target:%Y-%m-%d %H:%M} vaqti kelgan yoki o'tib ketgan."
+    days, rest = divmod(minutes, 24 * 60)
+    parts = [(days, "kun"), (rest // 60, "soat"), (rest % 60, "daqiqa")]
+    left = " ".join(f"{number} {name}" for number, name in parts if number)
+    return f"{target:%Y-%m-%d %H:%M} gacha {left} qoldi."
 
 
 # ---------- Hisoblagich ----------
@@ -536,19 +559,31 @@ class StorageTools:
             Field(
                 description=(
                     "Toshkent vaqti, YYYY-MM-DD HH:MM formatida, "
-                    "masalan 2027-02-02 09:00"
+                    "masalan 2027-02-02 09:00. Takroriy bo'lsa, birinchi marta qachon"
                 )
             ),
         ],
+        repeat: Annotated[
+            Literal["bir_marta", "kunlik", "ish_kunlari", "haftalik"],
+            Field(description='"Har kuni" deyilsa kunlik, "dushanbadan jumagacha" ish_kunlari'),
+        ] = "bir_marta",
     ) -> str:
-        """Belgilangan kun va soatda eslatadi.
+        """Belgilangan kun va soatda signal chalib eslatadi, uyg'otadi. Har kuni takrorlay oladi.
 
-        Foydalanuvchi aniq vaqtda eslatishni so'raganda ishlat ("soat 7 da eslat",
-        "bir soatdan keyin eslat"). Hozirgi vaqtni bilmasang, avval
+        Foydalanuvchi aniq vaqtda eslatishni yoki uyg'otishni so'raganda ishlat ("soat 7 da
+        eslat", "bir soatdan keyin eslat", "har kuni 7 da uyg'ot", "telefon qilib uyg'ot").
+        Soati aytilgan bo'lsa, "qo'yaymi?" deb so'ramay darrov chaqir. Hozirgi vaqtni bilmasang, avval
         get_current_time ni ishlat. Soat aytilmagan bo'lsa, uni so'ra.
         """
         if remind_at <= now():
             raise ToolError("Bu vaqt o'tib ketgan. Kelajakdagi vaqtni yoz.")
+        if repeat != "bir_marta":
+            self.storage.add_reminder(text, remind_at, repeat)
+            return (
+                f"{REPEATS[repeat]}, {remind_at:%Y-%m-%d %H:%M} dan boshlab eslatiladi: {text}. "
+                "Kompyuter yoniq va Zukkobek ochiq bo'lsa, signal chalinadi, "
+                "Telegram bot ulangan bo'lsa, telefonga ham xabar keladi. Qo'ng'iroq qila olmayman."
+            )
         self.storage.add_reminder(text, remind_at)
         return (
             f"{remind_at:%Y-%m-%d %H:%M} da eslatiladi: {text}. "
@@ -564,7 +599,36 @@ class StorageTools:
         reminders = [r for r in self.storage.list_reminders() if not r["yuborildi"]]
         if not reminders:
             return "Kutilayotgan eslatma yo'q."
-        return "\n".join(f"{r['at']}: {r['text']}" for r in reminders)
+        return "\n".join(
+            f"{r['at']}: {r['text']}" + (f" ({REPEATS[r['takror']].lower()})" if r["takror"] else "")
+            for r in reminders
+        )
+
+    def cancel_reminders(
+        self,
+        query: Annotated[
+            ShortText, Field(description="Eslatma matnidagi so'z, masalan uyg'onish")
+        ],
+    ) -> str:
+        """Kutilayotgan eslatma yoki uyg'otish signalini bekor qiladi.
+
+        Foydalanuvchi "endi eslatma", "uyg'otishni o'chir" deganda ishlat.
+        """
+        found = self._find_reminders(query)
+        for reminder in found:
+            self.storage.close_reminder(reminder["id"])
+        return f"Bekor qilindi: {len(found)} ta eslatma."
+
+    def _find_reminders(self, query: str) -> list[sqlite3.Row]:
+        wanted = normalize(query)
+        found = [r for r in self.storage.list_reminders() if wanted in normalize(r["text"])]
+        if not found:
+            raise ToolError("Bunday eslatma topilmadi. list_reminders bilan ro'yxatni ko'r.")
+        return found
+
+    def cancel_question(self, query: str) -> str:
+        lines = "\n".join(f"{r['at']}: {r['text']}" for r in self._find_reminders(query))
+        return f"Shu eslatmalar bekor qilinsinmi?\n{lines}"
 
     def search_documents(
         self,
@@ -754,14 +818,19 @@ def build_tools(
     storage: Storage,
     see: Callable[[str, bytes], str] | None = None,
     account: TelegramAccount | None = None,
+    pages: WebTools | None = None,
 ) -> dict[str, Tool]:
     """Hamma tool'lar ro'yxati. see: rasmga qaraydigan LLM, account: Telegram akkaunt."""
     own = StorageTools(storage)
     pc = computer.ComputerTools(see=see)
     account = account or TelegramAccount()
+    pages = pages or WebTools()
     tools = [
         make_tool(get_current_time),
         make_tool(days_until, ready=True),
+        make_tool(time_until, ready=True),
+        make_tool(pages.search_wikipedia),
+        make_tool(pages.read_page, question=pages.read_page_question),
         make_tool(own.add_task, ready=True),
         make_tool(own.update_task, ready=True),
         make_tool(own.list_tasks, ready=True, listing=True),
@@ -778,6 +847,7 @@ def build_tools(
         make_tool(account.send_telegram, question=account.send_question, ready=True),
         make_tool(own.add_reminder, ready=True),
         make_tool(own.list_reminders, ready=True, listing=True),
+        make_tool(own.cancel_reminders, question=own.cancel_question, ready=True),
         make_tool(own.save_note, ready=True),
         make_tool(own.learn_correction, question=own.learn_question, ready=True),
         make_tool(own.search_notes),

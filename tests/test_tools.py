@@ -80,6 +80,10 @@ def test_every_tool_is_documented(all_tools):
         "update_task",
         "look_at_screen",
         "send_telegram",
+        "time_until",
+        "search_wikipedia",
+        "read_page",
+        "cancel_reminders",
     }
     for tool in all_tools.values():
         assert "ishlat" in tool.description, tool.name
@@ -87,8 +91,8 @@ def test_every_tool_is_documented(all_tools):
             assert field.get("description"), f"{tool.name}.{name}"
     # Xavfli amallar (o'chirish, kompyuter) avval ruxsat so'raydi.
     assert sorted(t.name for t in all_tools.values() if t.question) == [
-        "delete_notes", "delete_task", "learn_correction", "look_at_screen", "open_app", "open_site",
-        "send_telegram", "take_screenshot",
+        "cancel_reminders", "delete_notes", "delete_task", "learn_correction", "look_at_screen", "open_app",
+        "open_site", "read_page", "send_telegram", "take_screenshot",
     ]
 
 

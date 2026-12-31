@@ -16,6 +16,7 @@ The loop ends when the LLM answers without asking for a tool. It also stops afte
 |---|---|
 | `agent.py` | The agent loop |
 | `llm.py` | One interface for Hugging Face, Claude, OpenRouter and Gemini |
+| `webpages.py`, `alarm.py` | Wikipedia search and reading links; the reminder sound |
 | `tools.py` | Tools; schemas are generated from the Python functions |
 | `storage.py` | Tasks and notes in SQLite |
 | `documents.py` | Reading and searching PDF, DOCX, TXT, MD, HTML and CSV files |
@@ -41,9 +42,9 @@ The loop ends when the LLM answers without asking for a tool. It also stops afte
 
 ## Tools
 
-- **Tasks and time:** `get_current_time`, `days_until`, `add_task`, `update_task`, `list_tasks`, `complete_task`, `delete_task`, `daily_summary`, `add_reminder`, `list_reminders`
+- **Tasks and time:** `get_current_time`, `days_until`, `time_until`, `add_task`, `update_task`, `list_tasks`, `complete_task`, `delete_task`, `daily_summary`, `add_reminder` (once, daily, on weekdays or weekly), `list_reminders`, `cancel_reminders`
 - **Memory:** `save_note`, `search_notes`, `delete_notes`, `learn_correction`, `search_documents`
-- **Information:** `get_news`, `open_video`, `calculate`
+- **Information:** `search_wikipedia`, `read_page`, `get_news`, `open_video`, `calculate`
 - **Computer:** `open_app`, `open_site`, `change_volume`, `toggle_media`, `take_screenshot`, `look_at_screen`
 - **Telegram:** `send_telegram`
 
@@ -51,7 +52,15 @@ Safety:
 
 - Deleting, opening an app or site, screenshots, looking at the screen, sending a Telegram message and saving a permanent rule run only after the user confirms. The program asks, not the LLM. The Telegram bot cannot run them at all.
 - `open_app` and `open_site` accept only the apps listed in `system.py` and the sites listed in `computer.py`.
+- `read_page` opens only public http(s) addresses, never the local network. A link that the user did not type, or that did not come from a Wikipedia search, opens only after the user confirms.
 - `calculate` does not use `eval` or `exec`. It accepts only numbers and arithmetic operators.
+
+## Chat window
+
+- Attach a picture or a document with the button, by pasting or by dropping it. Pictures need your own key: they are never sent through the shared server, and they are not saved to disk.
+- The model button opens a menu: model, thinking level and how many requests were used today (`MODELS` in `llm.py`). Zukkobek counts them itself. Google tells the daily limit only when it runs out, so the number appears after that. If the chosen Gemini model is busy, the fast one answers and the window says so.
+- Past chats can be reopened or deleted. An answer can be stopped, copied or asked again.
+- Reminders ring from the program itself (`alarm.py`), so the computer must be on and Zukkobek running.
 
 ## Setup
 
@@ -63,12 +72,13 @@ python -m venv .venv
 Copy-Item .env.example .env
 ```
 
-Fill in `.env`:
+It works as it is: with no model and no key in `.env`, questions go through the shared server (`docs/api/chat.mjs`), whose free daily limit is common to everyone. To use your own key, fill in `.env`:
 
 | Name | Value |
 |---|---|
-| `LLM_PROVIDER` | `huggingface` (default), `claude`, `openrouter` or `gemini` |
+| `LLM_PROVIDER` | `huggingface`, `claude`, `openrouter`, `gemini` or `zukkobek` (no key, shared free limit) |
 | `LLM_MODEL` | for example `deepseek-ai/DeepSeek-V4.1-Flash` (Hugging Face), `claude-opus-5-6` (Claude) or `google/gemma-4-31b-it:free, nvidia/nemotron-3.5-super-vl:free` (OpenRouter; the models after the first comma are used when the first one is busy) |
+| `LLM_EFFORT` | optional thinking level for Gemini and Claude: `low`, `medium` or `high` |
 | `HF_TOKEN` | needed for Hugging Face |
 | `ANTHROPIC_API_KEY` | needed for Claude |
 | `OPENROUTER_API_KEY` | needed for OpenRouter |
@@ -132,7 +142,7 @@ In Uzbek, some tool results are shown directly without asking the model again. I
 
 ## Privacy
 
-Tasks, notes, reminders, documents and the profile are stored only in `data/` on your computer, and keys only in `.env`. Git ignores both. The conversation and tool results, including tasks, notes and matching parts of documents, are sent to the LLM service you choose.
+Tasks, notes, reminders, documents and the profile are stored only in `data/` on your computer, and keys only in `.env`. Git ignores both. The conversation and tool results, including tasks, notes and matching parts of documents, are sent to the LLM service you choose. Without a key they go to Google through the server on zukkobek-agent.vercel.app, which stores nothing. Screenshots are never sent through that server: looking at the screen needs your own key.
 
 ## Credits
 
@@ -212,7 +222,7 @@ Tests: `node --test tests/phone.test.mjs` (also run by `pytest` when Node.js is 
 
 ### macOS and Linux
 
-Run the **Dasturlarni yig'ish** workflow on the repository's Actions page. It runs the tests, builds the program for all three systems, opens it once and keeps the results under Artifacts. Enter a release name such as `v1.2.0` to attach the files to that release as well:
+Run the **Dasturlarni yig'ish** workflow on the repository's Actions page. It runs the tests, builds the program for all three systems, opens it once and keeps the results under Artifacts. Enter a release name such as `v1.3.0` to attach the files to that release as well; if there is no such release yet, the workflow opens it:
 
 - `Zukkobek-Mac.dmg` for Macs with Apple silicon. It is not signed, so macOS asks for permission in System Settings, Privacy & Security.
 - `Zukkobek-Linux.deb` and `Zukkobek-Linux.tar.gz` for Ubuntu 24.04 or newer and similar systems.

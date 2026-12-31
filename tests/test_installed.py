@@ -42,6 +42,17 @@ def test_other_settings_in_env_are_kept(app, monkeypatch):
     assert (saved["TELEGRAM_OWNER_ID"], saved["GEMINI_API_KEY"]) == ("5", KEY)
 
 
+def test_back_to_the_shared_key(app, monkeypatch):
+    app.env_file.write_text("LLM_PROVIDER=gemini\nGEMINI_API_KEY=eski\n", encoding="utf-8")
+    shared = web.create_llm({})
+    monkeypatch.setattr(shared, "chat", lambda *args: say("Salom"))
+    monkeypatch.setattr(web, "create_llm", lambda env: shared)
+    app.handle("/api/connect", {"provider": "zukkobek", "key": ""})
+    saved = dotenv_values(app.env_file)
+    assert (saved["LLM_PROVIDER"], saved["GEMINI_API_KEY"]) == ("zukkobek", "eski")
+    assert app.state()["shared"] and not app.state()["llm_problem"]
+
+
 def test_wrong_key_is_not_saved(app, monkeypatch):
     class Refuses:
         def chat(self, system, messages, tools):

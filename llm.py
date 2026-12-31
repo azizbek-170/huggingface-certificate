@@ -8,14 +8,16 @@ Har bir LLM klassi uchta ishni qiladi:
 
 import base64
 import json
+import re
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Protocol
 
 import httpx2
 from huggingface_hub import InferenceClient
+from huggingface_hub import ChatCompletionOutput
 from huggingface_hub.errors import HfHubHTTPError, InferenceTimeoutError
 
 from tools import Tool
@@ -72,6 +74,13 @@ class UserMessage:
     text: str | list[dict[str, Any]]  # ro'yxat: matn va rasm birga
 
 
+def plain_text(text: str | list[dict[str, Any]]) -> str:
+    """Savolning matni. Rasm o'rnida faqat belgisi qoladi."""
+    if isinstance(text, str):
+        return text
+    return "\n".join(part["text"] if part["type"] == "text" else "[Rasm]" for part in text)
+
+
 @dataclass
 class ToolResults:
     """Bitta javobdagi hamma tool chaqiruvlarining natijalari."""
@@ -92,6 +101,18 @@ class LLM(Protocol):
 
 class LLMError(Exception):
     """LLM ishlamadi. Matni foydalanuvchi uchun, o'zbek tilida."""
+
+
+class LLMBusy(LLMError):
+    """Model band, javob bermadi yoki limiti tugadi: boshqa model bilan urinsa bo'ladi."""
+
+
+def daily_limit(details: str) -> int | None:
+    """Google "kunlik so'rovlar tugadi" degan bo'lsa, limit soni. Boshqa xatoda None."""
+    found = re.search(r"free_tier_requests, limit: (\d+)[^*]*?requests per day", details)
+    if found:
+        return int(found[1])
+    return 0 if "RequestsPerDay" in details else None
 
 
 STOP_REASONS = {
@@ -129,10 +150,12 @@ def explain_status(status: int, key_name: str, details: str) -> str:
             "(Toshkent vaqti) yangilanadi. Boshqa bepul model yozish yordam bermaydi: "
             "limit hammasiga umumiy."
         )
+    if status == 429 and re.search(r"limit: 0\b", details):  # pullik model
+        return "Bu model bepul kalitda ishlamaydi. Model menyusidan boshqasini tanlang."
     if status == 429 and "PerDay" in details:  # Gemini'ning kunlik bepul limiti
         return (
-            "Gemini'ning bugungi bepul limiti tugadi. U tushdan keyin, soat 13:00 da "
-            "(yozda 12:00 da) yangilanadi."
+            "Bu modelning bugungi bepul limiti tugadi. U tushdan keyin, soat 13:00 da "
+            "(yozda 12:00 da) yangilanadi. Hozir boshqa modelni tanlab, davom etishingiz mumkin."
         )
     if status == 429:
         return (
@@ -148,12 +171,14 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1"
 # To'liq manzil: aks holda kutubxona o'rtasiga /v1 qo'shib yuboradi.
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 RETRY_PAUSES = (2, 5)  # soniya: server band bo'lsa, shuncha kutib qayta uriniladi
+REST_SECONDS = 120  # band model shuncha vaqt "dam oladi"
+MAIN_TIMEOUT = 30  # zaxira model bo'lsa, asosiysi ko'pi bilan shuncha kutiladi
 TRANSIENT_STATUSES = {502, 503, 504}  # 500 dasturdagi xato: kutish yordam bermaydi
 
 
-def _retry(send):
+def _retry(send, pauses: tuple[int, ...] = RETRY_PAUSES):
     """Google band bo'lganda (503 va hokazo) bir necha marta kutib qayta urinadi."""
-    for pause in (*RETRY_PAUSES, None):
+    for pause in (*pauses, None):
         try:
             return send()
         except HfHubHTTPError as error:
@@ -178,14 +203,24 @@ TIMED_OUT = "LLM juda uzoq javob bermadi. Birozdan keyin qayta urinib ko'ring."
 class HuggingFaceLLM:
     """OpenRouter va Gemini ham shu formatda gaplashadi, faqat manzili va kaliti boshqa."""
 
+    pictures = True  # suhbatga rasm biriktirsa bo'ladi
+
     def __init__(
         self,
         model: str,
         client: InferenceClient,
         key_name: str = "HF_TOKEN",
         spare_models: list[str] | None = None,
+        effort: str = "",
+        backup: str = "",
     ):
         self.model = model
+        self.effort = effort  # o'ylash darajasi: low, medium, high. Bo'sh bo'lsa, model o'zi tanlaydi
+        self.backup = backup if backup != model else ""  # asosiy model band bo'lsa, shunisi javob beradi
+        self.rest_until = 0.0  # shu paytgacha asosiy modeldan so'ralmaydi
+        self.answered_by = model  # oxirgi javobni qaysi model berdi
+        self.on_use: Callable[[str, int], None] = lambda model, tokens: None
+        self.on_limit: Callable[[str, int], None] = lambda model, daily: None
         # Asosiy model band bo'lsa, OpenRouter shu ro'yxatdan keyingisini oladi.
         self.extra = {"models": [model, *spare_models]} if spare_models else None
         self.client = client
@@ -194,10 +229,28 @@ class HuggingFaceLLM:
     def chat(
         self, system: str, messages: list[Message], tools: list[Tool]
     ) -> LLMReply:
+        if not self.backup:
+            return self._ask(self.model, system, messages, tools)
+        if time.monotonic() >= self.rest_until:
+            try:
+                return self._ask(self.model, system, messages, tools)
+            except LLMBusy:
+                # Shu savolning keyingi qadamlari ham band modelni kutib o'tirmasin.
+                self.rest_until = time.monotonic() + REST_SECONDS
+        return self._ask(self.backup, system, messages, tools)
+
+    def _body(self, model: str) -> dict[str, Any] | None:
+        if self.effort and model == self.model:
+            return {**(self.extra or {}), "reasoning_effort": self.effort}
+        return self.extra
+
+    def _ask(
+        self, model: str, system: str, messages: list[Message], tools: list[Tool]
+    ) -> LLMReply:
         try:
             response = _retry(
                 lambda: self.client.chat_completion(
-                    model=self.model,
+                    model=model,
                     max_tokens=MAX_TOKENS,
                     messages=self._messages(system, messages),
                     tools=[
@@ -213,17 +266,15 @@ class HuggingFaceLLM:
                     ]
                     or None,
                     tool_choice="auto" if tools else None,
-                    extra_body=self.extra,
-                )
+                    extra_body=self._body(model),
+                ),
+                RETRY_PAUSES[:1] if self.backup and model == self.model else RETRY_PAUSES,
             )
-        except InferenceTimeoutError as error:
-            raise LLMError(TIMED_OUT) from error
+        except (InferenceTimeoutError, httpx2.TimeoutException) as error:
+            raise LLMBusy(TIMED_OUT) from error
         except HfHubHTTPError as error:
             details = error.server_message or "sababi ko'rsatilmagan"
-            text = explain_status(
-                error.response.status_code, self.key_name, details
-            )
-            raise LLMError(text) from error
+            raise self._explain(model, error.response.status_code, details) from error
         except httpx2.HTTPError as error:
             raise LLMError(NO_CONNECTION) from error
         except AttributeError as error:
@@ -232,11 +283,12 @@ class HuggingFaceLLM:
             if not isinstance(source, httpx2.HTTPStatusError):
                 raise
             answer = source.response
-            text = explain_status(answer.status_code, self.key_name, answer.text[:2000])
-            raise LLMError(text) from error
+            raise self._explain(model, answer.status_code, answer.text) from error
         except ValueError as error:
             raise LLMError(f"LLM sozlamasida xato: {error}") from error
 
+        self.answered_by = model
+        self.on_use(model, getattr(getattr(response, "usage", None), "total_tokens", None) or 0)
         if not getattr(response, "choices", None):
             return LLMReply(Stop.OTHER, stop_detail="LLM bo'sh javob qaytardi")
         choice = response.choices[0]
@@ -264,6 +316,12 @@ class HuggingFaceLLM:
             stop_detail=explain_stop(choice.finish_reason),
             cut=choice.finish_reason in CUT_REASONS,
         )
+
+    def _explain(self, model: str, status: int, details: str) -> LLMError:
+        if status == 429 and (daily := daily_limit(details)) is not None:
+            self.on_limit(model, daily)
+        text = explain_status(status, self.key_name, details[:2000])
+        return LLMBusy(text) if status == 429 or status in TRANSIENT_STATUSES else LLMError(text)
 
     def see(self, question: str, png: bytes) -> str:
         """Rasmga qarab savolga javob beradi. Model rasmni tushunishi kerak."""
@@ -332,13 +390,75 @@ def _to_json(arguments: Any) -> str:
     )
 
 
+# ---------- Umumiy kalit (kalitsiz ishlash) ----------
+
+
+SHARED_SITE = "https://zukkobek-agent.vercel.app"
+
+
+class SharedClient:
+    """Savolni Zukkobek saytidagi serverga yuboradi (docs/api/chat.mjs).
+
+    Gemini kaliti va model nomi o'sha serverda turadi, bu dasturda kalit yo'q.
+    """
+
+    def chat_completion(self, messages: list, tools: list | None, **_: Any) -> Any:
+        for pause in (2, None):
+            try:
+                response = httpx2.post(
+                    f"{SHARED_SITE}/api/chat",
+                    json={"messages": messages, "tools": tools or []},
+                    headers={"Origin": SHARED_SITE},  # server boshqa saytlarni rad etadi
+                    timeout=TIMEOUT,
+                )
+            except httpx2.TimeoutException as error:
+                raise LLMError(TIMED_OUT) from error
+            if response.status_code not in TRANSIENT_STATUSES or pause is None:
+                break
+            time.sleep(pause)
+
+        if response.status_code == 200:
+            try:
+                return ChatCompletionOutput.parse_obj_as_instance(response.json())
+            except ValueError as error:  # masalan, Wi-Fi'ning kirish sahifasi keldi
+                raise LLMError(NO_CONNECTION) from error
+        if response.status_code == 429 and "day" in response.text:
+            raise LLMError(
+                "Bugungi umumiy bepul savollar tugadi. Ertaga qayting yoki Sozlamalar "
+                "sahifasida o'z bepul kalitingizni qo'shib, hozir davom eting."
+            )
+        if response.status_code == 429:
+            raise LLMError("Savollar juda ko'payib ketdi. Bir necha daqiqadan keyin qayta yuboring.")
+        if response.status_code == 413:
+            raise LLMError("Suhbat juda uzun bo'lib ketdi. Yangi suhbat boshlang.")
+        if response.status_code in (404, 405, 501):
+            raise LLMError(
+                "Kalitsiz rejim hozir ishlamayapti. Sozlamalar sahifasida o'z bepul "
+                "kalitingizni qo'shsangiz, davom etasiz."
+            )
+        raise LLMError(explain_status(response.status_code, "GEMINI_API_KEY", response.text[:200]))
+
+
+class SharedLLM(HuggingFaceLLM):
+    see = None  # ekran surati umumiy serverga yuborilmaydi: buning uchun o'z kaliti kerak
+    pictures = False
+
+    def __init__(self) -> None:
+        super().__init__(DEFAULT_MODELS["gemini"], SharedClient())
+
+
 # ---------- Claude ----------
 
 
 class ClaudeLLM:
-    def __init__(self, model: str, client: Any):
+    pictures = True
+
+    def __init__(self, model: str, client: Any, effort: str = ""):
         self.model = model
         self.client = client
+        self.effort = effort
+        self.answered_by = model
+        self.on_use: Callable[[str, int], None] = lambda model, tokens: None
 
     def chat(
         self, system: str, messages: list[Message], tools: list[Tool]
@@ -359,6 +479,7 @@ class ClaudeLLM:
                     }
                     for tool in tools
                 ],
+                **({"output_config": {"effort": self.effort}} if self.effort else {}),
             )
         except anthropic.APITimeoutError as error:
             raise LLMError(TIMED_OUT) from error
@@ -368,6 +489,8 @@ class ClaudeLLM:
             text = explain_status(error.status_code, "ANTHROPIC_API_KEY", error.message)
             raise LLMError(text) from error
 
+        usage = getattr(response, "usage", None)
+        self.on_use(self.model, getattr(usage, "input_tokens", 0) + getattr(usage, "output_tokens", 0))
         stops = {"end_turn": Stop.DONE, "tool_use": Stop.TOOL_USE}
         return LLMReply(
             stops.get(response.stop_reason or "", Stop.OTHER),
@@ -388,7 +511,10 @@ class ClaudeLLM:
         for message in messages:
             match message:
                 case UserMessage():
-                    result.append({"role": "user", "content": message.text})
+                    content = message.text
+                    if isinstance(content, list):  # Claude rasmni boshqacha formatda kutadi
+                        content = [_claude_part(part) for part in content]
+                    result.append({"role": "user", "content": content})
                 case LLMReply():
                     # Claude'ning o'z javobi qanday kelgan bo'lsa, shunday qaytariladi.
                     content = message.raw or message.text
@@ -419,6 +545,14 @@ class ClaudeLLM:
         return result
 
 
+def _claude_part(part: dict[str, Any]) -> dict[str, Any]:
+    if part["type"] != "image_url":
+        return part
+    head, _, data = part["image_url"]["url"].partition(",")
+    kind = head.removeprefix("data:").partition(";")[0]
+    return {"type": "image", "source": {"type": "base64", "media_type": kind, "data": data}}
+
+
 # ---------- Tanlash ----------
 
 
@@ -430,6 +564,8 @@ KEYS = {
     "gemini": ("GEMINI_API_KEY", "A"),
 }
 
+SHARED = "zukkobek"  # kalitsiz, umumiy bepul limit bilan
+
 # Oynada kalit kiritilganda ishlatiladigan modellar (README.md dagi namunalar).
 DEFAULT_MODELS = {
     "gemini": "gemini-3.5-flash-lite",
@@ -439,13 +575,35 @@ DEFAULT_MODELS = {
 }
 
 
+# Oynadagi model menyusi: (model, nomi, izohi). Hammasi tool chaqira oladi, Gemini'dagilar bepul kalitda ishlaydi.
+MODELS = {
+    "gemini": [
+        ("gemini-3.5-flash-lite", "Tez", "Kundalik savol va vazifalar. Eng tez javob beradi."),
+        ("gemini-3-flash-preview", "Aqlli", "Murakkabroq savollar va o'qish. Biroz sekinroq."),
+        ("gemini-helium", "Kuchli", "Dasturlash va qiyin masalalar. Ko'proq kutasiz, ba'zan band bo'ladi."),
+    ],
+    "claude": [
+        ("claude-haiku-5-5", "Tez", "Kundalik savol va vazifalar. Eng tez javob beradi."),
+        ("claude-sonnet-5-6", "Aqlli", "Murakkabroq savollar va o'qish. Biroz sekinroq."),
+        ("claude-opus-5-6", "Kuchli", "Dasturlash va qiyin masalalar. Ko'proq kutasiz, ba'zan band bo'ladi."),
+        ("claude-fable-5-2", "Eng kuchli", "Eng og'ir vazifalar uchun. Eng qimmati."),
+    ],
+}
+EFFORTS = ("", "low", "medium", "high")
+
+
 def create_llm(env: Mapping[str, str | None]) -> LLM:
     """.env dagi sozlamaga qarab kerakli LLM'ni yaratadi."""
-    provider = (env.get("LLM_PROVIDER") or "huggingface").strip().lower()
+    provider = (env.get("LLM_PROVIDER") or "").strip().lower()
+    # Hech narsa sozlanmagan bo'lsa, umumiy kalit bilan ishlaydi: odamdan kalit so'ralmaydi.
+    empty = not any((env.get(name) or "").strip() for name in ("LLM_MODEL", *(k for k, _ in KEYS.values())))
+    if provider == SHARED or not provider and empty:
+        return SharedLLM()
+    provider = provider or "huggingface"
     if provider not in KEYS:
         raise LLMError(
             f"LLM_PROVIDER noto'g'ri: {provider}. "
-            "'huggingface', 'claude', 'openrouter' yoki 'gemini' yozing."
+            "'huggingface', 'claude', 'openrouter', 'gemini' yoki 'zukkobek' yozing."
         )
 
     model = (env.get("LLM_MODEL") or "").strip()
@@ -462,10 +620,14 @@ def create_llm(env: Mapping[str, str | None]) -> LLM:
             f"Kalit {start} bilan boshlanadi, qavs va bo'sh joysiz yoziladi."
         )
 
+    effort = (env.get("LLM_EFFORT") or "").strip().lower()
+    if effort not in EFFORTS:
+        raise LLMError("LLM_EFFORT noto'g'ri. low, medium, high yozing yoki bo'sh qoldiring.")
+
     if provider == "claude":
         import anthropic  # sekin yuklanadi, shuning uchun faqat kerak bo'lganda
 
-        return ClaudeLLM(model, anthropic.Anthropic(api_key=key, timeout=TIMEOUT))
+        return ClaudeLLM(model, anthropic.Anthropic(api_key=key, timeout=TIMEOUT), effort)
     if provider == "openrouter":
         # Vergul bilan bir nechta model yozsa bo'ladi: birinchisi asosiy, qolgani zaxira.
         names = [name.strip() for name in model.split(",") if name.strip()]
@@ -474,6 +636,8 @@ def create_llm(env: Mapping[str, str | None]) -> LLM:
         client = InferenceClient(base_url=OPENROUTER_URL, api_key=key, timeout=TIMEOUT)
         return HuggingFaceLLM(names[0], client, key_name, names[1:])
     if provider == "gemini":
-        client = InferenceClient(base_url=GEMINI_URL, api_key=key, timeout=TIMEOUT)
-        return HuggingFaceLLM(model, client, key_name)
+        backup = DEFAULT_MODELS["gemini"]
+        timeout = TIMEOUT if model == backup else MAIN_TIMEOUT
+        client = InferenceClient(base_url=GEMINI_URL, api_key=key, timeout=timeout)
+        return HuggingFaceLLM(model, client, key_name, effort=effort, backup=backup)
     return HuggingFaceLLM(model, InferenceClient(api_key=key, timeout=TIMEOUT))

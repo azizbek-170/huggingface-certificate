@@ -5,7 +5,9 @@ va LLMReply oladi.
 """
 
 import re
+import threading
 from collections.abc import Callable
+from typing import Any
 
 from history import shorten
 from llm import (
@@ -41,6 +43,27 @@ def is_simple(text: str) -> bool:
     return len(text) <= 120 and not SEVERAL_THINGS.search(re.sub("[‘’ʻʼ`]", "'", text))
 
 
+# "Uyg'otaman", "eslatib qo'yaman", "eslatma qo'ydim" kabi va'dalar
+PROMISE = re.compile(
+    r"(uyg'ot|eslat)(ib (qo'y|tur))?a(man|miz)\b|eslatma\w* (qo'y|qo'sh|yoz|belgila|o'rnat)\w*di[mk]\b"
+    r"|\b(разбужу|напомню)\b|напоминание (установлено|создано|добавлено)"
+    r"|\bi(['’]ll| will| have|['’]ve) (wake you|remind you|set (a|an|your|the) (reminder|alarm))",
+    re.IGNORECASE,
+)
+PROMISE_HINT = (
+    "Diqqat: sen hozir eslatmani va'da qilding, lekin add_reminder ni chaqirmading, demak hech narsa "
+    "yozilmadi. Kuni va soati ma'lum bo'lsa, hozir add_reminder ni chaqir. Ma'lum bo'lmasa, soatini so'ra."
+)
+
+
+def is_promise(text: str) -> bool:
+    return bool(PROMISE.search(re.sub("[‘’ʻʼ`]", "'", text)))
+
+
+class Stopped(Exception):
+    """Foydalanuvchi "To'xtatish" tugmasini bosdi."""
+
+
 class Agent:
     def __init__(
         self,
@@ -64,19 +87,31 @@ class Agent:
         # Tool natijalari o'zbekcha: boshqa tilda ularni LLM o'girib aytadi.
         self.ready_answers = ready_answers
         self.is_readable = is_readable  # javob foydalanuvchi tilining yozuvidami
+        self.stopping = threading.Event()  # "To'xtatish" bosildi
         self.messages: list[Message] = []  # butun suhbat shu yerda turadi
 
-    def ask(self, text: str) -> str:
-        """Foydalanuvchi savolini oladi, yakuniy javobni qaytaradi."""
-        self.messages.append(UserMessage(text))
+    def ask(self, text: str, picture: str = "") -> str:
+        """Foydalanuvchi savolini oladi, yakuniy javobni qaytaradi. picture: data:image/... manzili."""
+        self.stopping.clear()
+        content: str | list[dict[str, Any]] = text
+        if picture:
+            content = [
+                {"type": "text", "text": text},
+                {"type": "image_url", "image_url": {"url": picture}},
+            ]
+        self.messages.append(UserMessage(content))
+        start = len(self.messages)
         system = f"{self.system}\n\n{self.context()}".strip()
 
-        asked_again = False
+        asked_again = warned = False
         for step in range(1, MAX_STEPS + 1):
             # O'ylash: LLM suhbatni ko'rib, keyingi qadamni tanlaydi.
             try:
-                reply = self.llm.chat(
-                    system, shorten(self.messages), list(self.tools.values())
+                reply = self._think(system)
+            except Stopped:
+                done = self._used_tools(start)
+                return self._give_up(
+                    "To'xtatildi. Bajarib bo'lingan amallar bekor qilinmadi." if done else "To'xtatildi."
                 )
             except LLMError as error:
                 return self._give_up(str(error))
@@ -88,6 +123,15 @@ class Agent:
                     asked_again = True
                     self._log(f"[{step}-qadam] Javob boshqa yozuvda, qayta so'rayapman")
                     continue
+                # Quruq va'da: "uyg'otaman" dedi, lekin eslatma yozmadi. Bir marta eslatamiz.
+                if "add_reminder" in self.tools and is_promise(reply.text) and not self._used_tools(start):
+                    if not warned:
+                        warned = True
+                        system = f"{system}\n\n{PROMISE_HINT}"
+                        self._log(f"[{step}-qadam] Va'da berdi, lekin tool chaqirmadi, qayta so'rayapman")
+                        continue
+                    note = self.translate("(Hozir yangi eslatma yozilmadi. Kuni va soatini aniq ayting.)")
+                    return self._give_up(f"{reply.text}\n\n{note}")
                 self.messages.append(reply)
                 return reply.text
 
@@ -126,6 +170,33 @@ class Agent:
             f"{MAX_STEPS} qadamda javob topa olmadim, shuning uchun to'xtadim. "
             "Savolni soddaroq qilib ko'ring."
         )
+
+    def _used_tools(self, start: int) -> bool:
+        """Shu savolda biror tool ishladimi?"""
+        return any(isinstance(message, ToolResults) for message in self.messages[start:])
+
+    def _think(self, system: str) -> LLMReply:
+        """LLM javobini kutadi. Kutish paytida to'xtatish bosilsa, javobi tashlab yuboriladi."""
+        box: list[Any] = []
+        finished = threading.Event()
+        messages, tools = shorten(self.messages), list(self.tools.values())
+
+        def work() -> None:
+            try:
+                box.append(self.llm.chat(system, messages, tools))
+            except BaseException as error:
+                box.append(error)
+            finished.set()
+
+        if self.stopping.is_set():
+            raise Stopped
+        threading.Thread(target=work, daemon=True).start()
+        while not finished.wait(0.1):
+            if self.stopping.is_set():
+                raise Stopped
+        if isinstance(box[0], BaseException):
+            raise box[0]
+        return box[0]
 
     def _is_ready(self, text: str, results: list[ToolResult]) -> bool:
         """Hamma natija xatosizmi va foydalanuvchiga shundayligicha ko'rsatsa bo'ladimi?"""

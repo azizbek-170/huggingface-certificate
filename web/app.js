@@ -186,7 +186,9 @@ function showDates() {
     return row;
   }));
   if (!state.dates.length) $("date-list").append(emptyRow(t("Hali sana yozilmagan.")));
-  $("model").textContent = state.model || t("Hali sozlanmagan");
+  $("model").textContent = state.shared ? t("Umumiy bepul limit (kalitsiz)") : state.model || t("Hali sozlanmagan");
+  $("shared-note").hidden = !state.shared;
+  renderModels();
   renderConnections();
   renderSettings();
   $("autostart").checked = state.autostart;
@@ -195,6 +197,70 @@ function showDates() {
   $("backup").textContent = state.backup ? t("Oxirgi nusxa: {0}", niceDate(state.backup)) : t("Hali nusxa olinmagan");
   $("now").textContent = niceDate(state.today);
 }
+
+// ---------- Model va limit ----------
+
+const EFFORT_NAMES = { low: "past", medium: "o'rta", high: "yuqori" };
+
+function usageText(model) {
+  if (model.finished) return t("Bugungi limit tugadi");
+  if (model.daily) return t("Bugun: {0} / {1} so'rov", model.requests, model.daily);
+  return model.requests ? t("Bugun: {0} so'rov", model.requests) : t("Bugun ishlatilmagan");
+}
+
+function renderModels() {
+  const { choices, current, effort, resets } = state.models;
+  const chosen = choices.find((model) => model.id === current);
+  $("model-open").hidden = !chosen && !state.shared;
+  $("model-open").textContent = state.shared ? t("Bepul") : chosen
+    ? t(chosen.name) + (effort ? `, ${t(EFFORT_NAMES[effort])}` : "") : "";
+  $("models-shared").hidden = !state.shared;
+  $("models-list").hidden = $("efforts").hidden = !choices.length;
+  const focused = document.activeElement?.name === "model" ? document.activeElement.value : "";
+  $("models-list").replaceChildren($("models-list").firstElementChild, ...choices.map((model) => {
+    const row = make("label", "", "model");
+    const input = make("input");
+    input.type = "radio";
+    input.name = "model";
+    input.value = model.id;
+    input.checked = model.id === current;
+    input.onchange = () => chooseModel(model.id, effort);
+    const text = make("span", "", "model-text");
+    const title = make("b", t(model.name));
+    if (model.name !== model.id) title.append(make("small", model.id));
+    text.append(title);
+    if (model.about) text.append(make("span", t(model.about)));
+    text.append(make("small", usageText(model)));
+    if (model.daily) {
+      const bar = make("progress");
+      bar.max = model.daily;
+      bar.value = model.finished ? model.daily : model.requests;
+      bar.setAttribute("aria-label", usageText(model));
+      text.append(bar);
+    }
+    row.append(input, text);
+    return row;
+  }));
+  if (focused) $("models-list").querySelector(`input[value="${CSS.escape(focused)}"]`)?.focus();
+  for (const input of $("efforts").querySelectorAll("input")) {
+    input.checked = input.value === effort;
+    input.onchange = () => chooseModel(current, input.value);
+  }
+  $("models-note").hidden = !choices.length;
+  $("models-note").textContent = (resets
+    ? t("Bepul limit har kuni soat {0} da yangilanadi. Google limit sonini oldindan aytmaydi: u tugaganda shu yerda ko'rinadi.", resets) + " " : "")
+    + t("So'rovlarni Zukkobek o'zi sanaydi. Bitta savolga bir nechta so'rov ketishi mumkin.");
+}
+
+async function chooseModel(model, effort) {
+  await act("model", { model, effort });
+  renderModels(); // saqlanmagan bo'lsa, belgi eski joyiga qaytadi
+}
+
+const openModels = () => $("models").showModal();
+$("model-open").onclick = openModels;
+$("model-settings").onclick = openModels;
+$("models-close").onclick = () => $("models").close();
 
 const CONNECTION_NAMES = [
   ["ai", t("AI hisobi")],
@@ -396,7 +462,7 @@ function showDocuments() {
 function showAlerts() {
   document.querySelectorAll(".alert.reminder, .alert.fixed").forEach((node) => node.remove());
   if (state.llm_problem) {
-    $("alerts").prepend(make("div", t("Suhbat hali ishlamaydi: AI kaliti ulanmagan. Sozlamalar sahifasida \"AI kalitini kiritish\" tugmasini bosing."), "alert problem fixed"));
+    $("alerts").prepend(make("div", t("Suhbat hali ishlamaydi: AI kaliti ulanmagan. Sozlamalar sahifasida \"O'z kalitimni qo'shish\" tugmasini bosing."), "alert problem fixed"));
   }
   for (const reminder of state.reminders.filter((r) => state.due.includes(r.id))) {
     const box = make("div", "", "alert reminder");
@@ -415,13 +481,14 @@ function showAlerts() {
 
 // ---------- Kalendar ----------
 
+const REPEATS = { kunlik: "Har kuni", ish_kunlari: "Ish kunlari", haftalik: "Har hafta" };
 const iso = (year, month, day) =>
   `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
 function eventsOn(day) {
   return [
     ...state.dates.filter((d) => d.date === day).map((d) => ({ text: d.name, kind: t("Muhim sana"), major: true })),
-    ...state.reminders.filter((r) => r.at.startsWith(day)).map((r) => ({ text: r.text, kind: t("Eslatma, {0}", r.at.slice(11)), reminder: r })),
+    ...state.reminders.filter((r) => r.at.startsWith(day)).map((r) => ({ text: r.text, kind: t("Eslatma, {0}", r.at.slice(11)) + (r.takror ? `, ${t(REPEATS[r.takror])}` : ""), reminder: r })),
     ...state.tasks.filter((task) => task.due === day && !task.done).map((task) => ({ text: task.text, kind: task.muhim ? t("Vazifa muddati, muhim") : t("Vazifa muddati") })),
   ];
 }
@@ -480,23 +547,111 @@ function formatAnswer(text) {
   return text.split("```").map((part, index) => {
     if (index % 2) {
       const block = make("pre");
-      block.append(make("code", part.replace(/^[\w+-]*\n/, "")));
+      const code = part.replace(/^[\w+-]*\n/, "").replace(/\n$/, "");
+      block.append(make("code", code), smallButton(t("Nusxalash"), (button) => copyText(code, button)));
       return block;
     }
-    const paragraph = make("p");
-    for (const piece of part.trim().split(/(\*\*[^*]+\*\*|`[^`]+`|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*]))/)) {
-      if (piece.length > 4 && piece.startsWith("**")) paragraph.append(make("strong", piece.slice(2, -2)));
-      else if (piece.length > 2 && piece.startsWith("`")) paragraph.append(make("code", piece.slice(1, -1)));
-      else if (/^\*[^*]+\*$/.test(piece)) paragraph.append(make("em", piece.slice(1, -1)));
-      else paragraph.append(piece);
-    }
-    return paragraph;
-  }).filter((node) => node.textContent);
+    return formatText(part);
+  }).flat().filter((node) => node.textContent);
 }
 
-function addMessage(kind, text, steps = []) {
+const ITEM = /^\s*(?:[*•-]|\d+[.)])\s+/;
+const ROW = /^\s*\|.*\|\s*$/;
+
+// Sarlavha, ro'yxat, jadval va oddiy matn. Boshqa hamma narsa qanday bo'lsa, shunday qoladi.
+function formatText(text) {
+  const nodes = [];
+  let plain = [];
+  const flush = () => {
+    if (plain.join("").trim()) nodes.push(inline("p", plain.join("\n").trim()));
+    plain = [];
+  };
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const heading = lines[i].match(/^#{1,4}\s+(.+)/);
+    if (heading) {
+      flush();
+      nodes.push(inline("h3", heading[1]));
+    } else if (ROW.test(lines[i]) && /^[\s|:-]+$/.test(lines[i + 1] || "")) {
+      flush();
+      const table = make("table");
+      for (let head = true; i < lines.length && ROW.test(lines[i]); i++, head = false) {
+        if (/^[\s|:-]+$/.test(lines[i])) continue;
+        const row = make("tr");
+        row.append(...lines[i].trim().slice(1, -1).split("|").map((cell) => inline(head ? "th" : "td", cell.trim())));
+        table.append(row);
+      }
+      i--;
+      const wrap = make("div", "", "table");
+      wrap.append(table);
+      nodes.push(wrap);
+    } else if (ITEM.test(lines[i])) {
+      flush();
+      const first = lines[i].match(/^\s*(\d+)/);
+      const list = make(first ? "ol" : "ul");
+      if (first) list.start = Number(first[1]);
+      for (; i < lines.length && ITEM.test(lines[i]) && Boolean(lines[i].match(/^\s*\d/)) === Boolean(first); i++) {
+        list.append(inline("li", lines[i].replace(ITEM, "")));
+      }
+      i--;
+      nodes.push(list);
+    } else if (/^\s*-{3,}\s*$/.test(lines[i])) flush(); // ajratuvchi chiziq
+    else plain.push(lines[i]);
+  }
+  flush();
+  return nodes;
+}
+
+function link(url, text = url) {
+  const node = make("a", text);
+  node.title = url; // matn boshqacha bo'lsa ham, qayerga olib borishi ko'rinadi
+  node.href = url;
+  node.target = "_blank";
+  node.rel = "noopener noreferrer";
+  return node;
+}
+
+function inline(tag, text) {
+  const paragraph = make(tag);
+  for (const piece of text.split(/(\[[^\]\n]+\]\(https?:\/\/[^\s)]+(?:\([^\s)]*\)[^\s)]*)?\)|https?:\/\/[^\s<>"'`*]*[^\s<>"'`*.,;:!?]|\*\*[^*]+\*\*|`[^`]+`|(?<![\w*])\*[^*\s](?:[^*\n]*[^*\s])?\*(?![\w*]))/)) {
+    if (/^https?:\/\//.test(piece)) paragraph.append(link(piece));
+    else if (/^\[[^\]]+\]\(https?:/.test(piece)) paragraph.append(link(piece.slice(piece.indexOf("](") + 2, -1), piece.slice(1, piece.indexOf("]("))));
+    else if (piece.length > 4 && piece.startsWith("**")) paragraph.append(make("strong", piece.slice(2, -2)));
+    else if (piece.length > 2 && piece.startsWith("`")) paragraph.append(make("code", piece.slice(1, -1)));
+    else if (/^\*[^*]+\*$/.test(piece)) paragraph.append(make("em", piece.slice(1, -1)));
+    else paragraph.append(piece);
+  }
+  return paragraph;
+}
+
+async function copyText(text, button) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    return showProblem(t("Nusxalab bo'lmadi. Matnni belgilab, Ctrl+C ni bosing."));
+  }
+  const label = button.textContent;
+  button.textContent = t("Nusxalandi");
+  setTimeout(() => { button.textContent = label; }, 1500);
+}
+
+function smallButton(text, action) {
+  const button = make("button", text, "link");
+  button.type = "button";
+  button.onclick = () => action(button);
+  return button;
+}
+
+function addMessage(kind, text, steps = [], picture = "") {
   $("messages").querySelector(".start")?.remove();
+  $("messages").querySelectorAll(".again").forEach((node) => node.remove()); // faqat oxirgi javob qayta so'raladi
   const box = make("div", kind === "user" ? text : "", `message ${kind}`);
+  if (picture) {
+    const image = make("img");
+    image.src = picture;
+    image.alt = t("Biriktirilgan rasm");
+    box.prepend(image);
+  }
   if (kind !== "user") box.append(...formatAnswer(text));
   if (steps.length) {
     const details = make("details");
@@ -507,6 +662,16 @@ function addMessage(kind, text, steps = []) {
         step.failed ? "failed" : ""));
     }
     box.append(details);
+  }
+  if (kind === "agent") {
+    const actions = make("div", "", "actions");
+    actions.append(smallButton(t("Nusxalash"), (button) => copyText(text, button)));
+    if (!steps.length) { // amal bajargan javob takrorlanmaydi: vazifa ikki marta yozilardi
+      const again = smallButton(t("Qayta javob"), () => askAgain(box));
+      again.classList.add("again");
+      actions.append(again);
+    }
+    box.append(actions);
   }
   $("messages").append(box);
   box.scrollIntoView({ block: "end" });
@@ -545,18 +710,42 @@ async function watchQuestion() {
   }
 }
 
-async function ask(text) {
+function setBusy(value) {
+  busy = value;
+  $("send").textContent = value ? t("To'xtatish") : t("Yuborish");
+}
+
+// Oxirgi javobni yangisiga almashtiradi.
+function askAgain(box) {
+  if (busy) return;
+  box.remove();
+  getAnswer("retry");
+}
+
+async function ask(text, file = null) {
   if (busy || !text.trim()) return;
+  text = text.trim();
+  if (file && !file.picture) { // hujjat Xotiraga saqlanadi, javob undan qidiriladi
+    if (!await act("document/add", { name: file.name, content: file.content })) return false;
+    text = `${text}\n[${t("Hujjat")}: ${file.name}]`;
+  }
+  addMessage("user", text, [], file?.address);
+  await getAnswer("chat", { text, picture: file?.picture ? file.content : "" });
+}
+
+async function getAnswer(path, body) {
   let speaking = null;
-  busy = true;
-  $("send").disabled = true;
+  setBusy(true);
   stopSpeaking();
-  addMessage("user", text.trim());
   setMood("thinking");
   watchQuestion();
   try {
-    const { answer, steps } = await api("chat", { text });
+    const { answer, steps, backup } = await api(path, body);
     addMessage("agent", answer, steps);
+    if (backup) {
+      $("messages").lastElementChild.querySelector(".actions")
+        .before(make("p", t("Tanlangan model band edi, bu savolga \"Tez\" model javob berdi."), "hint"));
+    }
     setMood("idle");
     if (steps.some((step) => step.tool === "open_video" && !step.failed)) {
       stopLive(); // video ovozini savol deb eshitmasin, ustidan gapirmasin ham
@@ -568,8 +757,7 @@ async function ask(text) {
     addMessage("error", error.message);
     setMood("idle");
   }
-  busy = false;
-  $("send").disabled = false;
+  setBusy(false);
   refresh().catch((error) => showProblem(error.message));
   if (live) {
     await speaking; // agent gapirib bo'lgach, yana tinglaydi
@@ -577,13 +765,93 @@ async function ask(text) {
   }
 }
 
-$("chat-form").onsubmit = (event) => {
+$("chat-form").onsubmit = async (event) => {
   event.preventDefault();
   if (busy) return;
-  const text = $("text").value;
+  const file = attached;
+  const text = $("text").value.trim() ? $("text").value
+    : !file ? "" : file.picture ? t("Bu rasmda nima bor?") : t("Shu hujjatning qisqacha mazmunini ayt");
+  if (!text) return;
   $("text").value = "";
   resize();
-  ask(text);
+  attach(null);
+  if (await ask(text, file) === false) { // hujjat saqlanmadi: yozilgani yo'qolmasin
+    $("text").value = text;
+    resize();
+  }
+};
+// Javob kutilayotganda shu tugma to'xtatadi. Enter esa hech narsani to'xtatmaydi.
+$("send").onclick = (event) => {
+  if (!busy) return;
+  event.preventDefault();
+  $("dialog").open && $("no").click();
+  api("stop").catch((error) => showProblem(error.message));
+};
+
+// ---------- Rasm va hujjat biriktirish ----------
+
+let attached = null; // {name, content, picture, address}
+
+function attach(file) {
+  attached = file;
+  $("attached").hidden = !file;
+  $("attached-image").hidden = !file?.picture;
+  if (file?.picture) $("attached-image").src = file.address;
+  $("attached-name").textContent = file?.name || "";
+}
+
+const toBase64 = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result.split(",")[1] || "");
+  reader.onerror = reject;
+  reader.readAsDataURL(blob);
+});
+
+// Katta rasm kichraytiriladi: javob tezlashadi. Ichidagi joylashuv ma'lumoti ham o'chadi.
+async function shrink(file) {
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+  const canvas = make("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const pen = canvas.getContext("2d");
+  pen.fillStyle = "#fff";
+  pen.fillRect(0, 0, canvas.width, canvas.height);
+  pen.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
+}
+
+async function chooseFile(file) {
+  if (!file) return;
+  if (file.size > 10 * 1024 * 1024) return showProblem(t("Fayl juda katta. 10 MB dan kichik fayl tanlang."));
+  const picture = file.type.startsWith("image/");
+  if (picture && !state.pictures) {
+    return showProblem(t("Rasmni tushunish uchun o'z bepul kalitingiz kerak. Uni Sozlamalar sahifasida qo'shing."));
+  }
+  try {
+    const data = picture ? await shrink(file) : file;
+    attach({ name: file.name, picture, content: await toBase64(data), address: picture ? URL.createObjectURL(data) : "" });
+    $("text").focus();
+  } catch {
+    showProblem(t("Faylni o'qib bo'lmadi."));
+  }
+}
+$("attach").onchange = () => {
+  chooseFile($("attach").files[0]);
+  $("attach").value = "";
+};
+$("detach").onclick = () => attach(null);
+$("text").onpaste = (event) => {
+  const file = [...event.clipboardData.files].find((item) => item.type.startsWith("image/"));
+  if (!file) return;
+  event.preventDefault();
+  chooseFile(file);
+};
+$("chat-form").ondragover = (event) => event.preventDefault();
+$("chat-form").ondrop = (event) => {
+  if (!event.dataTransfer.files.length) return;
+  event.preventDefault();
+  chooseFile(event.dataTransfer.files[0]);
 };
 $("text").onkeydown = (event) => {
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -600,10 +868,37 @@ function resize() {
 $("text").oninput = resize;
 $("restart").onclick = async () => {
   if (busy) return;
-  if ($("messages").querySelector(".message")
-    && !await confirmDialog(t("Hozirgi suhbat o'chirilib, yangisi boshlansinmi?"), t("Ha, yangisini boshla"))) return;
-  if (await act("restart")) showStart();
+  stopLive();
+  if (await act("restart")) showStart(); // hozirgisi "Eski suhbatlar" ga o'tadi
 };
+
+// ---------- Eski suhbatlar ----------
+
+async function showChats() {
+  const chats = await api("chats");
+  $("chats-list").replaceChildren(...chats.map((chat) => {
+    const row = make("li");
+    const open = make("button", chat.title, "chat-name");
+    open.type = "button";
+    open.append(make("small", niceDate(chat.at)));
+    open.onclick = async () => {
+      $("chats").close();
+      if (busy || !await act("chats/open", { id: chat.id })) return;
+      stopLive();
+      showStart();
+      showHistory().catch((error) => showProblem(error.message));
+    };
+    row.append(open, removeButton(t("Suhbatni o'chirish: {0}", chat.title), async () => {
+      if (!await confirmDialog(t("Bu suhbat butunlay o'chirilsinmi? {0}", chat.title), t("Ha, o'chirilsin"))) return;
+      if (await act("chats/delete", { id: chat.id })) showChats().catch((error) => showProblem(error.message));
+    }));
+    return row;
+  }));
+  if (!chats.length) $("chats-list").append(emptyRow(t("Hali eski suhbat yo'q. \"Yangi suhbat\" bosilganda, hozirgisi shu yerga o'tadi.")));
+  if (!$("chats").open) $("chats").showModal();
+}
+$("chats-open").onclick = () => showChats().catch((error) => showProblem(error.message));
+$("chats-close").onclick = () => $("chats").close();
 
 // ---------- Ovoz ----------
 
@@ -842,7 +1137,7 @@ $("reminder-form").onsubmit = async (event) => {
   event.preventDefault();
   const form = event.target;
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
-  const args = { text: form.elements.text.value, remind_at: `${selected} ${form.elements.time.value}` };
+  const args = { text: form.elements.text.value, remind_at: `${selected} ${form.elements.time.value}`, repeat: form.elements.repeat.value };
   if (await useTool("add_reminder", args)) form.reset();
 };
 
@@ -902,17 +1197,25 @@ const KEY_PAGES = {
   claude: "https://platform.claude.com/settings/keys",
 };
 
+function showKeyField() {
+  const { provider, key } = $("setup-form").elements;
+  const own = provider.value in KEY_PAGES; // umumiy limitga kalit kerak emas
+  if (own) $("key-link").href = KEY_PAGES[provider.value];
+  $("key-page").hidden = $("key-field").hidden = !own;
+  key.required = own;
+}
+
 function openSetup() {
   const form = $("setup-form").elements;
   form.name.value = state.settings.name;
   form.key.value = "";
   $("setup-problem").textContent = "";
-  $("key-link").href = KEY_PAGES[form.provider.value];
+  showKeyField();
   $("setup").showModal();
 }
 $("change-key").onclick = openSetup;
 $("setup-later").onclick = () => $("setup").close();
-$("setup-form").elements.provider.onchange = (event) => { $("key-link").href = KEY_PAGES[event.target.value]; };
+$("setup-form").elements.provider.onchange = showKeyField;
 $("setup-form").onsubmit = async (event) => {
   event.preventDefault();
   const form = event.target.elements;

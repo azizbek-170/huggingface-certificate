@@ -53,11 +53,15 @@
       <div class="chat">
         <div id="messages" class="messages" aria-live="polite"></div>
         <form id="chat-form" class="composer">
+          <div id="attached" class="attached" hidden><img id="attached-image" alt="" hidden><span id="attached-name"></span><button type="button" id="detach" class="remove" aria-label="Biriktirilgan faylni olib tashlash">×</button></div>
           <textarea id="text" rows="1" aria-label="Savol" placeholder="Savol yozing yoki vazifa bering"></textarea>
+          <label class="upload attach">Biriktirish<input type="file" id="attach" accept="image/jpeg,image/png,image/webp,.pdf,.docx,.txt,.md,.html,.htm,.csv"></label>
+          <button type="button" id="model-open" class="quiet" aria-haspopup="dialog"></button>
           <button type="button" id="mic" class="quiet" aria-pressed="false">Gapirish</button>
           <button id="send" class="main">Yuborish</button>
         </form>
-        <button type="button" id="restart" class="link">Yangi suhbat</button>
+        <p id="shared-note" class="hint" hidden>Kalitsiz rejim: suhbat, unga kerakli vazifa, eslatma va hujjat qismlari Zukkobek serveri orqali Google'ga yuboriladi. Server ularni saqlamaydi, lekin Google xizmatini yaxshilash uchun foydalanishi mumkin. Parol va maxfiy ma'lumot yozmang.</p>
+        <div class="chat-links"><button type="button" id="chats-open" class="link">Eski suhbatlar</button><button type="button" id="restart" class="link">Yangi suhbat</button></div>
       </div>
 
       <aside class="today" aria-label="Bugun">
@@ -109,8 +113,9 @@
           <h3>Shu kunga eslatma</h3>
           <input name="text" aria-label="Nimani eslatay" placeholder="Nimani eslatay?" maxlength="2000" required>
           <input name="time" type="time" aria-label="Soat" required>
+          <select name="repeat" aria-label="Takrorlash"><option value="bir_marta">Bir marta</option><option value="kunlik">Har kuni</option><option value="ish_kunlari">Ish kunlari</option><option value="haftalik">Har hafta</option></select>
           <button class="main">Eslatma qo'yish</button>
-          <p class="hint">Eslatma chiqishi uchun shu oyna ochiq turishi kerak.</p>
+          <p class="hint">Vaqti kelganda signal chalinadi. Buning uchun kompyuter yoniq, Zukkobek ishlab turishi kerak.</p>
         </form>
       </div>
     </section>
@@ -142,7 +147,7 @@
           <h2>Ulanishlar</h2>
           <ul id="connections" class="status-list"></ul>
           <p class="hint">Kalitlar bu yerda ko'rinmaydi. Ular faqat shu kompyuterda, .env faylida turadi.</p>
-          <button type="button" class="quiet" id="change-key">AI kalitini kiritish</button>
+          <button type="button" class="quiet" id="change-key">O'z kalitimni qo'shish</button>
         </article>
 
         <article class="card">
@@ -205,7 +210,8 @@
           </div>
           <h2>Til modeli</h2>
           <p id="model"></p>
-          <p class="hint">Boshqa AI xizmatiga o'tish uchun "Ulanishlar" bo'limida yangi kalit kiriting.</p>
+          <button type="button" id="model-settings" class="quiet">Model va limit</button>
+          <p class="hint">Boshqa AI xizmatiga o'tish uchun "Ulanishlar" bo'limidagi tugmani bosing.</p>
         </article>
 
         <article class="card">
@@ -236,11 +242,34 @@
   <div class="row"><button type="button" id="no" class="quiet">Yo'q</button><button type="button" id="yes" class="danger">Ha, o'chirilsin</button></div>
 </dialog>
 
+<dialog id="chats" aria-labelledby="chats-title">
+  <h2 id="chats-title">Eski suhbatlar</h2>
+  <ul id="chats-list" class="plain"></ul>
+  <div class="row"><button type="button" id="chats-close" class="quiet">Yopish</button></div>
+</dialog>
+
+<dialog id="models" aria-labelledby="models-title">
+  <h2 id="models-title">Model va limit</h2>
+  <p id="models-shared" class="note">Hozir umumiy bepul limit ishlayapti. Modelni o'zingiz tanlash uchun Sozlamalar sahifasida o'z bepul kalitingizni qo'shing.</p>
+  <fieldset id="models-list"><legend>Model</legend></fieldset>
+  <fieldset id="efforts"><legend>O'ylash darajasi</legend>
+    <div class="efforts">
+      <label><input type="radio" name="effort" value=""><span>Avtomatik</span></label>
+      <label><input type="radio" name="effort" value="low"><span>Past</span></label>
+      <label><input type="radio" name="effort" value="medium"><span>O'rta</span></label>
+      <label><input type="radio" name="effort" value="high"><span>Yuqori</span></label>
+    </div>
+    <p class="note">Yuqori darajada puxtaroq o'ylaydi, lekin sekinroq javob beradi va limit tezroq tugaydi.</p>
+  </fieldset>
+  <p id="models-note" class="note"></p>
+  <div class="row"><button type="button" id="models-close" class="quiet">Yopish</button></div>
+</dialog>
+
 <dialog id="setup" aria-labelledby="setup-title">
   <form id="setup-form" class="stack">
     <div class="langs" role="group" aria-label="Til"><button type="button" data-lang="uz" lang="uz" aria-label="O'zbekcha">O'zbekcha</button><button type="button" data-lang="ru" lang="ru" aria-label="Русский">Русский</button><button type="button" data-lang="en" lang="en" aria-label="English">English</button></div>
-    <h2 id="setup-title">Zukkobekni ulaymiz</h2>
-    <p>Zukkobek ishlashi uchun AI xizmatining kaliti kerak. Google Gemini'da bepul limit bor, bunda Google suhbatlardan xizmatini yaxshilash uchun foydalanishi mumkin.</p>
+    <h2 id="setup-title">AI xizmatini tanlash</h2>
+    <p>Zukkobek kalitsiz ham ishlaydi, lekin kunlik bepul savollar hammaga umumiy. O'z kalitingiz bo'lsa, limit faqat sizniki bo'ladi. Google Gemini'da kalit bepul, bunda Google suhbatlardan xizmatini yaxshilash uchun foydalanishi mumkin.</p>
     <label class="field">Ismingiz<input name="name" maxlength="40" autocomplete="off"></label>
     <label class="field">AI xizmati
       <select name="provider">
@@ -248,10 +277,11 @@
         <option value="openrouter">OpenRouter (bepul modellar)</option>
         <option value="huggingface">Hugging Face (pullik)</option>
         <option value="claude">Claude (pullik)</option>
+        <option value="zukkobek">Umumiy bepul limit (kalitsiz)</option>
       </select>
     </label>
-    <p><a id="key-link" target="_blank" rel="noopener noreferrer">Kalit olish sahifasini ochish</a></p>
-    <label class="field">Kalit<input name="key" type="password" autocomplete="off" spellcheck="false" required></label>
+    <p id="key-page"><a id="key-link" target="_blank" rel="noopener noreferrer">Kalit olish sahifasini ochish</a></p>
+    <label class="field" id="key-field">Kalit<input name="key" type="password" autocomplete="off" spellcheck="false" required></label>
     <p id="setup-problem" class="problem-text" role="alert"></p>
     <div class="row"><button type="button" id="setup-later" class="quiet">Keyinroq</button><button class="main">Ulash</button></div>
   </form>

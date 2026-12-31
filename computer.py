@@ -173,7 +173,7 @@ class ComputerTools:
         Suratni faylga saqlash so'ralsa, buni emas, take_screenshot ni ishlat.
         """
         if self.see is None:
-            raise ComputerError("Hozirgi AI modeli rasmni ko'ra olmaydi.")
+            raise ComputerError("Hozirgi AI modeli rasmni ko'ra olmaydi. Buning uchun Sozlamalarda o'z kalitingizni qo'shing.")
         self.wait(LOOK_DELAY)
         # Vaqtinchalik papka ish tugagach surat bilan birga o'chadi.
         with tempfile.TemporaryDirectory() as folder:

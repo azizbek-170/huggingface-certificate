@@ -79,11 +79,27 @@ def test_chat_continues_after_reopening(storage, tmp_path):
     assert llm.seen[0][0].text == "2+2 nechi va nega?"
 
 
-def test_new_chat_really_deletes(storage, tmp_path):
-    app = web.App(FakeLLM([say("ha")]), storage, tmp_path)
+def test_old_chats_can_be_opened_and_deleted(storage, tmp_path):
+    app = web.App(FakeLLM([say("birinchi"), say("ikkinchi")]), storage, tmp_path)
     app.chat("salom")
     app.restart_chat()
-    assert app.history() == [] and app.agent.messages == [] and storage.list_turns("oyna") == []
+    assert app.history() == [] and app.agent.messages == []
+    app.chat("boshqa mavzu")
+
+    [old] = app.chats()
+    assert old["title"] == "salom"
+    app.open_chat(old["id"])
+    assert [turn["question"] for turn in app.history()] == ["salom"]
+    assert app.agent.messages[0].text == "salom"  # LLM ham shu suhbatni davom ettiradi
+
+    [other] = app.chats()
+    assert other["title"] == "boshqa mavzu"
+    app.delete_chat(other["id"])
+    assert app.chats() == []
+    for bad in ("oyna", "telegram", other["id"]):
+        with pytest.raises(web.AppError):
+            app.delete_chat(bad)
+    assert len(app.history()) == 1
 
 
 def test_saving_settings_keeps_the_chat(storage, tmp_path):

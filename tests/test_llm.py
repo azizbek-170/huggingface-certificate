@@ -8,7 +8,7 @@ from huggingface_hub import InferenceClient
 
 import llm
 from agent import Agent
-from llm import ClaudeLLM, HuggingFaceLLM, LLMError, Stop, UserMessage, create_llm
+from llm import ClaudeLLM, HuggingFaceLLM, LLMError, SharedLLM, Stop, UserMessage, create_llm
 
 # ----- Ikki xizmatning javob ko'rinishi -----
 
@@ -250,6 +250,7 @@ def test_openrouter_spare_models(server, monkeypatch):
 
 def test_gemini(server, all_tools, monkeypatch):
     monkeypatch.setattr(llm, "GEMINI_URL", f"{server.url}/openai/chat/completions")
+    monkeypatch.setitem(llm.DEFAULT_MODELS, "gemini", "gemini-x")  # zaxirasiz
     env = {"LLM_PROVIDER": "gemini", "LLM_MODEL": "gemini-x"}
     with pytest.raises(LLMError, match="GEMINI_API_KEY"):
         create_llm(env)
@@ -271,3 +272,39 @@ def test_gemini(server, all_tools, monkeypatch):
     assert "extra_content" not in calls["tool_calls"][1]
     assert "GEMINI_API_KEY" in agent.ask("Yana")
     assert "bepul limiti" in agent.ask("Yana")
+
+
+def test_no_key_uses_the_shared_one(server, all_tools, monkeypatch):
+    monkeypatch.setattr(llm, "SHARED_SITE", server.url)
+    monkeypatch.setattr(llm.time, "sleep", lambda seconds: None)
+    empty = {"LLM_PROVIDER": "", "LLM_MODEL": "", "GEMINI_API_KEY": ""}
+    assert isinstance(create_llm(empty), SharedLLM)
+    assert isinstance(create_llm({"LLM_PROVIDER": "zukkobek", "GEMINI_API_KEY": "AQ.x"}), SharedLLM)
+    assert create_llm({}).see is None  # ekran surati umumiy serverga ketmaydi
+
+    signature = {"google": {"thought_signature": "imzo"}}
+    first = hf_reply(calls=CALLS)
+    first[1]["choices"][0]["message"]["tool_calls"][0]["extra_content"] = signature
+    server.replies = [first, (503, {"error": "upstream"}), hf_reply("Javob: 5")]
+    assert Agent(create_llm({}), all_tools).ask("Hisobla") == "Javob: 5"
+    assert set(server.paths) == {"/api/chat"}
+    assert set(server.requests[0]) == {"messages", "tools"}  # model va kalit serverda
+    calls = [m for m in server.requests[-1]["messages"] if m.get("tool_calls")]
+    assert calls[0]["tool_calls"][0]["extra_content"] == signature
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [
+        (429, {"error": "day"}, "umumiy bepul savollar tugadi"),
+        (429, {"error": "busy"}, "Bir necha daqiqadan"),
+        (413, {"error": "size"}, "Yangi suhbat"),
+        (501, {"error": "nokey"}, "Kalitsiz rejim"),
+        (400, {"error": "upstream"}, "kod 400"),
+    ],
+)
+def test_shared_key_problems(server, monkeypatch, status, body, expected):
+    monkeypatch.setattr(llm, "SHARED_SITE", server.url)
+    server.replies = [(status, body)]
+    with pytest.raises(LLMError, match=expected):
+        create_llm({}).chat("", [UserMessage("Salom")], [])

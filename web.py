@@ -16,11 +16,12 @@ import sqlite3
 import sys
 import threading
 import urllib.request
-from datetime import date
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from dotenv import dotenv_values, set_key
 
@@ -28,20 +29,24 @@ import autostart
 import backup
 import news
 from agent import Agent
-from history import dump_turn, load_chat, split_turns
+from history import dump_turn, load_chat, load_turn, split_turns
 from i18n import has_right_letters, translate, words
 from documents import MAX_FILE_SIZE, DocumentError, read_document
 from settings import VOICES, SettingsError, load_settings, save_settings, style_prompt
 from desktop import is_first, open_window, prepare, show_error, use_log_file
 from llm import (
     DEFAULT_MODELS,
+    EFFORTS,
     KEYS,
     LLM,
+    MODELS,
+    SHARED,
     LLMError,
     LLMReply,
     Message,
     ToolResults,
     UserMessage,
+    SharedLLM,
     create_llm,
 )
 from main import (
@@ -53,6 +58,8 @@ from paths import DATA, ENV_FILE, INSTALLED, ROOT
 from storage import Storage
 from tools import ToolError, build_tools, check_iso_date, current_context, deny, now, run_tool, today
 from telegram_account import TelegramAccount
+from alarm import Alarm, watch
+from webpages import WebTools
 from telegram_bot import TelegramBot, send_due_reminders
 from voice import my_voice
 from voice.gemini import GeminiVoiceError, read_aloud
@@ -64,6 +71,7 @@ PORT = 8040 if INSTALLED else 8020  # ikkalasi birga ochilsa ham aralashmaydi
 TELEGRAM_RETRY = 30  # soniya: internet bo'lmasa, shuncha kutib qayta uriniladi
 TELEGRAM_LOCK_PORT = 47291  # faqat bitta jarayon Telegram botini ushlab turadi
 MAX_BODY = MAX_FILE_SIZE * 4 // 3 + 10_000  # base64 faylni uchdan birga kattalashtiradi
+CHAT = "oyna"  # hozirgi suhbat. Eskilari "oyna:2026-12-31 11:26:05" kabi nomda saqlanadi
 CONFIRM_SECONDS = 120  # shu vaqtda javob bo'lmasa, ruxsat yo'q deb hisoblanadi
 
 # Faqat shu fayllar beriladi, boshqasini so'rab bo'lmaydi.
@@ -107,6 +115,21 @@ class NoLLM:
         raise LLMError(self.problem)
 
 
+QUOTA_ZONE = ZoneInfo("America/Los_Angeles")  # Gemini limiti u yerda yarim tunda yangilanadi
+
+
+def quota_day(model: str) -> str:
+    """So'rov qaysi kunning limitiga kiradi."""
+    return (now().astimezone(QUOTA_ZONE) if model.startswith("gemini") else now()).date().isoformat()
+
+
+def quota_reset() -> str:
+    """Gemini limiti yangilanadigan soat, Toshkent vaqtida."""
+    tomorrow = now().astimezone(QUOTA_ZONE).date() + timedelta(days=1)
+    midnight = datetime(tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=QUOTA_ZONE)
+    return f"{midnight.astimezone(now().tzinfo):%H:%M}"
+
+
 class App:
     """Oynaning hamma amallari. HTTP haqida hech narsa bilmaydi."""
 
@@ -118,8 +141,8 @@ class App:
         account: TelegramAccount | None = None,
         env_file: Path | None = None,
     ):
-        self.llm = llm
         self.storage = storage
+        self._set_llm(llm)
         self.folder = folder  # profile.md turadigan papka
         self.env_file = env_file or folder / ".env"  # oynada kiritilgan kalit shu yerga yoziladi
         self.closed = threading.Event()  # "Zukkobekni yopish" bosildi
@@ -127,11 +150,61 @@ class App:
         self.telegram_on = False  # start_telegram ishga tushirganda True bo'ladi
         self.bot_name = ""  # masalan @mening_botim
         self.account = account or TelegramAccount()
-        self.tools = build_tools(storage, getattr(llm, "see", None), self.account)
+        self.pages = WebTools()
+        self.tools = build_tools(storage, getattr(llm, "see", None), self.account, self.pages)
         self.busy = threading.Lock()  # bir vaqtda bitta savol
         self.question: dict[str, str] | None = None  # kutilayotgan ruxsat savoli
         self.answered = threading.Event()
         self.allowed = False
+        self.new_chat()
+
+    # ----- Model va limit -----
+
+    def _set_llm(self, llm: LLM) -> None:
+        """Yangi "miya". Har so'rovi sanab boriladi."""
+        self.llm = llm
+        llm.on_use = lambda model, tokens: self.storage.add_usage(quota_day(model), model, tokens)
+        llm.on_limit = lambda model, daily: self.storage.finish_limit(quota_day(model), model, daily)
+
+    def models(self) -> dict[str, Any]:
+        """Model menyusi: tanlash mumkin bo'lganlari va bugun qancha ishlatilgani."""
+        current = getattr(self.llm, "model", "")
+        shared = isinstance(self.llm, SharedLLM)
+        choices = [] if shared else next((m for m in MODELS.values() if current in [n for n, *_ in m]), None)
+        if choices is None:  # .env da yozilgan boshqa model
+            provider = "gemini" if current.startswith("gemini") else "claude" if current.startswith("claude") else ""
+            choices = [(current, current, ""), *MODELS.get(provider, [])] if current else []
+        return {
+            "current": current,
+            "effort": getattr(self.llm, "effort", ""),
+            "resets": quota_reset() if current.startswith("gemini") else "",
+            "choices": [
+                {"id": model, "name": name, "about": about}
+                | self.storage.get_usage(quota_day(model), model)
+                for model, name, about in choices
+            ],
+        }
+
+    def choose_model(self, model: str, effort: str) -> None:
+        """Tanlovni .env ga yozadi. Suhbat davom etadi."""
+        if model not in {choice["id"] for choice in self.models()["choices"]} or effort not in EFFORTS:
+            raise AppError("Modelni ro'yxatdan tanlang.")
+        if not self.busy.acquire(blocking=False):
+            raise AppError("Avval javob tugashini kuting.")
+        try:
+            new = {"LLM_MODEL": model, "LLM_EFFORT": effort}
+            llm = create_llm({**dotenv_values(self.env_file), **new})
+            for field, value in new.items():
+                set_key(self.env_file, field, value)
+            self._use_llm(llm)
+        except LLMError as error:
+            raise AppError(str(error)) from error
+        finally:
+            self.busy.release()
+
+    def _use_llm(self, llm: LLM) -> None:
+        self._set_llm(llm)
+        self.tools = build_tools(self.storage, getattr(llm, "see", None), self.account, self.pages)
         self.new_chat()
 
     def system_prompt(self) -> str:
@@ -168,7 +241,7 @@ class App:
             ready_answers=self.lang == "uz",
             is_readable=self.is_readable,
         )
-        self.agent.messages = load_chat(self.storage, "oyna")  # saqlangan suhbat davom etadi
+        self.agent.messages = load_chat(self.storage, CHAT)  # saqlangan suhbat davom etadi
 
     def context(self) -> str:
         """Har savolda LLM ko'radigan ma'lumot, Telegram holati bilan."""
@@ -193,28 +266,113 @@ class App:
 
     # ----- Suhbat -----
 
-    def chat(self, text: str) -> dict[str, Any]:
+    def chat(self, text: str, picture: str = "") -> dict[str, Any]:
+        """picture: rasm fayli base64 ko'rinishida."""
         if not text.strip():
             raise AppError("Savolni yozing.")
+        address = self._picture_address(picture) if picture else ""
         if not self.busy.acquire(blocking=False):
             raise AppError("Avvalgi savolga javob tayyorlanmoqda. Biroz kuting.")
-        start = len(self.agent.messages)
         try:
-            answer = self.agent.ask(text.strip())
+            return self._answer(text.strip(), address)
+        finally:
+            self.busy.release()
+
+    def _answer(self, text: str, picture: str) -> dict[str, Any]:
+        start = len(self.agent.messages)
+        self.pages.allow_links(text)
+        try:
+            answer = self.agent.ask(text, picture)
             turn = self.agent.messages[start:]
-            self.storage.add_turn("oyna", dump_turn(turn))
-            return {"answer": answer, "steps": self._steps(turn)}
+            self.storage.add_turn(CHAT, dump_turn(turn))
+            model = getattr(self.llm, "model", "")
+            used = getattr(self.llm, "answered_by", model)
+            return {"answer": answer, "steps": self._steps(turn), "backup": used if used != model else ""}
         except Exception:
             del self.agent.messages[start:]  # javobsiz savol keyingi suhbatni buzmasin
             raise
+
+    def _picture_address(self, picture: str) -> str:
+        if isinstance(self.llm, SharedLLM):
+            raise AppError(
+                "Rasmni tushunish uchun o'z bepul kalitingiz kerak. Uni Sozlamalar sahifasida qo'shing."
+            )
+        data = base64.b64decode(picture, validate=True)
+        kind = image_kind(data)
+        if kind is None:
+            raise AppError("Bu rasm emas. JPG, PNG yoki WEBP tanlang.")
+        return f"data:{kind};base64,{picture}"
+
+    def retry(self) -> dict[str, Any]:
+        """Oxirgi savolga yangi javob. Amal bajarilgan bo'lsa, takrorlanmaydi: vazifa ikki marta yozilardi."""
+        if not self.busy.acquire(blocking=False):
+            raise AppError("Avvalgi savolga javob tayyorlanmoqda. Biroz kuting.")
+        try:
+            turns = split_turns(self.agent.messages)
+            if not turns or any(isinstance(m, ToolResults) for m in turns[-1]):
+                raise AppError("Bu javobni takrorlab bo'lmaydi. Savolni qayta yozing.")
+            question = turns[-1][0].text
+            picture = ""
+            if isinstance(question, list):
+                picture, question = question[1]["image_url"]["url"], question[0]["text"]
+            del self.agent.messages[-len(turns[-1]) :]
+            try:
+                result = self._answer(question, picture)
+            except Exception:
+                self.agent.messages += turns[-1]
+                raise
+            self.storage.delete_turn_before_last(CHAT)
+            return result
         finally:
             self.busy.release()
+
+    def stop(self) -> None:
+        """Javobni to'xtatadi. Ruxsat kutilayotgan bo'lsa, "yo'q" deb hisoblanadi."""
+        self.agent.stopping.set()
+        self.allowed = False
+        self.answered.set()
+
+    # ----- Eski suhbatlar -----
+
+    def chats(self) -> list[dict[str, str]]:
+        """Saqlab qo'yilgan suhbatlar: birinchi savoli va sanasi."""
+        result = []
+        for row in self.storage.list_chats(f"{CHAT}:"):
+            try:
+                title = load_turn(row["messages"])[0].text
+            except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+                title = "..."
+            result.append({"id": row["chat"], "title": title[:80], "at": row["chat"].partition(":")[2][:16]})
+        return result
+
+    def _put_away(self) -> None:
+        """Hozirgi suhbatni ro'yxatga olib qo'yadi."""
+        self.storage.rename_chat(CHAT, f"{CHAT}:{now():%Y-%m-%d %H:%M:%S.%f}")
+
+    def _check_chat(self, chat: str) -> None:
+        if chat not in {row["chat"] for row in self.storage.list_chats(f"{CHAT}:")}:
+            raise AppError("Bu suhbat topilmadi.")
+
+    def open_chat(self, chat: str) -> None:
+        if not self.busy.acquire(blocking=False):
+            raise AppError("Avval javob tugashini kuting.")
+        try:
+            self._check_chat(chat)
+            self._put_away()
+            self.storage.rename_chat(chat, CHAT)
+            self.new_chat()
+        finally:
+            self.busy.release()
+
+    def delete_chat(self, chat: str) -> None:
+        self._check_chat(chat)
+        self.storage.clear_turns(chat)
 
     def history(self) -> list[dict[str, Any]]:
         """Saqlangan suhbat, oyna ochilganda ko'rsatish uchun."""
         return [
             {"question": turn[0].text, "answer": turn[-1].text, "steps": self._steps(turn)}
-            for turn in split_turns(load_chat(self.storage, "oyna"))
+            for turn in split_turns(load_chat(self.storage, CHAT))
         ]
 
     def _steps(self, turn: list[Message]) -> list[dict[str, Any]]:
@@ -257,7 +415,7 @@ class App:
         if not self.busy.acquire(blocking=False):
             raise AppError("Avval javob tugashini kuting.")
         try:
-            self.storage.clear_turns("oyna")
+            self._put_away()
             self.new_chat()
         finally:
             self.busy.release()
@@ -266,10 +424,14 @@ class App:
 
     def state(self) -> dict[str, Any]:
         """Oynada ko'rinadigan hamma narsa."""
+        self.storage.roll_reminders(now())
         return {
             "today": today().isoformat(),
             "llm_problem": getattr(self.llm, "problem", ""),
             "model": getattr(self.llm, "model", ""),
+            "models": self.models(),
+            "shared": isinstance(self.llm, SharedLLM),  # kalitsiz, umumiy limit bilan
+            "pictures": getattr(self.llm, "pictures", False),
             "question": self.question,
             "dates": [
                 dict(r) | {"days": (date.fromisoformat(r["date"]) - today()).days}
@@ -302,19 +464,19 @@ class App:
 
     def connect(self, provider: str, key: str, name: str | None = None) -> None:
         """Oynada kiritilgan kalitni sinaydi va .env ga yozadi. Kalit qaytarib ko'rsatilmaydi."""
-        if provider not in KEYS:
+        if provider != SHARED and provider not in KEYS:
             raise AppError("AI xizmatini ro'yxatdan tanlang.")
         key = key.strip()
-        if not re.fullmatch(r"[A-Za-z0-9._-]{20,300}", key) or not key.startswith(KEYS[provider][1]):
+        if provider != SHARED and (
+            not re.fullmatch(r"[A-Za-z0-9._-]{20,300}", key) or not key.startswith(KEYS[provider][1])
+        ):
             raise AppError("Bu kalitga o'xshamaydi. Uni to'liq, bo'sh joysiz nusxalang.")
         if not self.busy.acquire(blocking=False):
             raise AppError("Avval javob tugashini kuting.")
         try:
-            new = {
-                "LLM_PROVIDER": provider,
-                "LLM_MODEL": DEFAULT_MODELS[provider],
-                KEYS[provider][0]: key,
-            }
+            new = {"LLM_PROVIDER": provider}
+            if provider != SHARED:
+                new |= {"LLM_MODEL": DEFAULT_MODELS[provider], "LLM_EFFORT": "", KEYS[provider][0]: key}
             llm = create_llm(new)
             llm.chat("Bitta so'z bilan javob ber.", [UserMessage("Salom")], [])
             if name is not None:
@@ -325,9 +487,7 @@ class App:
                 set_key(self.env_file, field, value)
             if provider == "gemini":
                 self.voice_key = key
-            self.llm = llm
-            self.tools = build_tools(self.storage, getattr(llm, "see", None), self.account)
-            self.new_chat()
+            self._use_llm(llm)
         except (LLMError, SettingsError) as error:
             raise AppError(str(error)) from error
         finally:
@@ -473,7 +633,19 @@ class App:
             case "/api/state":
                 return self.state()
             case "/api/chat":
-                return self.chat(str(body["text"]))
+                return self.chat(str(body["text"]), str(body.get("picture") or ""))
+            case "/api/model":
+                return self.choose_model(str(body["model"]), str(body.get("effort") or ""))
+            case "/api/retry":
+                return self.retry()
+            case "/api/stop":
+                return self.stop()
+            case "/api/chats":
+                return self.chats()
+            case "/api/chats/open":
+                return self.open_chat(str(body["id"]))
+            case "/api/chats/delete":
+                return self.delete_chat(str(body["id"]))
             case "/api/confirm":
                 return self.answer_permission(str(body["id"]), body["allow"])
             case "/api/history":
@@ -639,7 +811,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; media-src blob:; frame-ancestors 'none'; "
+            "default-src 'self'; img-src 'self' blob:; media-src blob:; frame-ancestors 'none'; "
             "base-uri 'none'; form-action 'none'",
         )
         self.end_headers()
@@ -691,6 +863,7 @@ def start_telegram(env: Mapping[str, str | None], app: App) -> bool:
             # Sozlamalardagi o'zgarish (kalit, ism, uslub) darrov ishlasin.
             agent.llm, agent.tools, agent.system = app.llm, app.tools, app.system_prompt()
             agent.ready_answers = app.lang == "uz"
+            app.pages.allow_links(text)
             reply = agent.ask(text.strip())
             app.storage.add_turn("telegram", dump_turn(agent.messages[start:]))
             return reply
@@ -705,6 +878,7 @@ def start_telegram(env: Mapping[str, str | None], app: App) -> bool:
     def remind() -> None:
         while True:
             try:
+                app.storage.roll_reminders(now())
                 send_due_reminders(app.storage, lambda text: bot.send(int(owner), app.translate(text)), now)
             except Exception:
                 pass  # tarmoq uzilsa, keyingi urinishda yana yuboriladi
@@ -821,6 +995,7 @@ def main() -> int:
         return 1
 
     threading.Thread(target=keep_backups, args=(storage, DATA), daemon=True).start()
+    threading.Thread(target=watch, args=(Alarm(storage, now), DATA), daemon=True).start()
 
     if args.telegram:
         # Oyna kerak emas: faqat bot ishlaydi, Ctrl+C bilan to'xtatiladi.

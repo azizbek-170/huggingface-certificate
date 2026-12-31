@@ -1,13 +1,14 @@
 # Windows, Mac va Linux dasturlarini GitHub kompyuterlarida yig'adi.
 # Tayyor fayllar "Artifacts" bo'limida turadi. "Run workflow" da release nomi yozilsa,
 # hammasi yig'ilib, sinovdan o'tgandan keyin o'sha release'ga ham qo'shiladi.
+# Bunday release hali bo'lmasa, o'zi ochiladi.
 name: Dasturlarni yig'ish
 
 on:
   workflow_dispatch:  # Actions sahifasidagi "Run workflow" tugmasi
     inputs:
       release:
-        description: "Qaysi release'ga qo'shilsin (masalan v1.2.0). Bo'sh qolsa, faqat yig'iladi"
+        description: "Qaysi release'ga qo'shilsin (masalan v1.3.0). Bo'sh qolsa, faqat yig'iladi"
         required: false
         default: ""
   push:
@@ -85,4 +86,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
-        run: gh release upload "$RELEASE" out/* --clobber --repo "$GITHUB_REPOSITORY"
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Yangi release avval qoralama bo'ladi: sayt tugmalari chala release'ga tushib qolmasin
+          if gh release view "$RELEASE" > /dev/null 2>&1; then
+            gh release upload "$RELEASE" out/* --clobber
+          else
+            gh release create "$RELEASE" out/* --draft --title "Zukkobek ${RELEASE#v}" --generate-notes --target "$GITHUB_SHA"
+            gh release edit "$RELEASE" --draft=false --latest
+          fi

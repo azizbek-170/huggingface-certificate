@@ -40,7 +40,7 @@ if sys.platform == "darwin":
         icon=str(ROOT / "installer" / ICON),
         bundle_identifier="uz.zukkobek.app",
         info_plist={
-            "CFBundleShortVersionString": "1.2.0",
+            "CFBundleShortVersionString": "1.3.0",
             "LSUIElement": True,  # Dock'da turmaydi: oynasi brauzerda ochiladi
             "NSAppleEventsUsageDescription": "Musiqani to'xtatish va davom ettirish uchun.",
         },

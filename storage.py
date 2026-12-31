@@ -8,7 +8,7 @@ import os
 import re
 import sqlite3
 import threading
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 SCHEMA = """
@@ -56,6 +56,18 @@ CREATE TABLE IF NOT EXISTS chat_turns (
     chat     TEXT NOT NULL,
     messages TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS usage (
+    day      TEXT NOT NULL,
+    model    TEXT NOT NULL,
+    requests INTEGER NOT NULL DEFAULT 0,
+    tokens   INTEGER NOT NULL DEFAULT 0,
+    finished INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, model)
+);
+CREATE TABLE IF NOT EXISTS model_limits (
+    model TEXT PRIMARY KEY,
+    daily INTEGER NOT NULL
+);
 """
 MAX_SAVED_TURNS = 100  # har suhbatda shuncha oxirgi savol-javob saqlanadi
 TIME_FORMAT = "%Y-%m-%d %H:%M"
@@ -82,6 +94,8 @@ class Storage:
         columns = {row["name"] for row in self.db.execute("PRAGMA table_info(reminders)")}
         if "yuborildi" not in columns:  # Telegram'ga ketganmi. "seen" esa oynada ko'rilganini bildiradi
             self.db.execute("ALTER TABLE reminders ADD COLUMN yuborildi INTEGER NOT NULL DEFAULT 0")
+        if "takror" not in columns:  # kunlik, ish_kunlari yoki haftalik
+            self.db.execute("ALTER TABLE reminders ADD COLUMN takror TEXT")
         self.db.commit()
 
     def close(self) -> None:
@@ -113,6 +127,54 @@ class Storage:
 
     def clear_turns(self, chat: str) -> None:
         self._write("DELETE FROM chat_turns WHERE chat = ?", (chat,))
+
+    def delete_turn_before_last(self, chat: str) -> None:
+        """Qayta so'ralgan savolning eski javobini o'chiradi."""
+        self._write(
+            "DELETE FROM chat_turns WHERE id = "
+            "(SELECT id FROM chat_turns WHERE chat = ? ORDER BY id DESC LIMIT 1 OFFSET 1)",
+            (chat,),
+        )
+
+    def rename_chat(self, old: str, new: str) -> None:
+        self._write("UPDATE chat_turns SET chat = ? WHERE chat = ?", (new, old))
+
+    def list_chats(self, start: str) -> list[sqlite3.Row]:
+        """Nomi start bilan boshlanadigan suhbatlar va birinchi savoli, yangilari birinchi."""
+        return self._read(
+            "SELECT chat, messages, MIN(id) FROM chat_turns WHERE substr(chat, 1, ?) = ? "
+            "GROUP BY chat ORDER BY chat DESC",
+            (len(start), start),
+        )
+
+    # ----- AI limiti -----
+
+    def add_usage(self, day: str, model: str, tokens: int) -> None:
+        self._write(
+            "INSERT INTO usage (day, model, requests, tokens) VALUES (?, ?, 1, ?) "
+            "ON CONFLICT (day, model) DO UPDATE SET requests = requests + 1, tokens = tokens + excluded.tokens",
+            (day, model, tokens),
+        )
+
+    def finish_limit(self, day: str, model: str, daily: int) -> None:
+        """Xizmat "kunlik limit tugadi" dedi. Limit sonini ham aytgan bo'lsa, eslab qolamiz."""
+        self._write(
+            "INSERT INTO usage (day, model, finished) VALUES (?, ?, 1) "
+            "ON CONFLICT (day, model) DO UPDATE SET finished = 1",
+            (day, model),
+        )
+        if daily:
+            self._write("INSERT OR REPLACE INTO model_limits (model, daily) VALUES (?, ?)", (model, daily))
+
+    def get_usage(self, day: str, model: str) -> dict[str, int]:
+        used = self._read("SELECT * FROM usage WHERE day = ? AND model = ?", (day, model))
+        limit = self._read("SELECT daily FROM model_limits WHERE model = ?", (model,))
+        return {
+            "requests": used[0]["requests"] if used else 0,
+            "tokens": used[0]["tokens"] if used else 0,
+            "finished": bool(used and used[0]["finished"]),
+            "daily": limit[0]["daily"] if limit else 0,
+        }
 
     # ----- Vazifalar -----
 
@@ -225,11 +287,31 @@ class Storage:
 
     # ----- Vaqtli eslatmalar -----
 
-    def add_reminder(self, text: str, at: datetime) -> int:
+    def add_reminder(self, text: str, at: datetime, repeat: str | None = None) -> int:
         return self._write(
-            "INSERT INTO reminders (text, at) VALUES (?, ?)",
-            (text, at.strftime(TIME_FORMAT)),
+            "INSERT INTO reminders (text, at, takror) VALUES (?, ?, ?)",
+            (text, at.strftime(TIME_FORMAT), repeat),
         )
+
+    def roll_reminders(self, now: datetime) -> None:
+        """Vaqti kelgan takroriy eslatmaning keyingisini yozadi, o'zi esa oddiy eslatma bo'lib qoladi."""
+        moment = now.strftime(TIME_FORMAT)
+        with self.lock, self.db:
+            rows = self.db.execute(
+                "SELECT * FROM reminders WHERE takror IS NOT NULL AND seen = 0 AND at <= ?", (moment,)
+            ).fetchall()
+            for row in rows:
+                following = next_time(row["at"], row["takror"], moment)
+                # Kechagisi ko'rilmay qolgan bo'lsa, ekranda to'planib qolmasin.
+                self.db.execute(
+                    "UPDATE reminders SET seen = 1 WHERE text = ? AND takror IS NULL AND at < ?",
+                    (row["text"], row["at"]),
+                )
+                self.db.execute(
+                    "INSERT INTO reminders (text, at, takror) VALUES (?, ?, ?)",
+                    (row["text"], following, row["takror"]),
+                )
+                self.db.execute("UPDATE reminders SET takror = NULL WHERE id = ?", (row["id"],))
 
     def list_reminders(self, until: datetime | None = None) -> list[sqlite3.Row]:
         """Hali ko'rilmaganlar. until berilsa, faqat vaqti kelganlari."""
@@ -277,6 +359,17 @@ class Storage:
         with self.lock, self.db:
             self.db.execute("DELETE FROM chunks WHERE document_id = ?", (document_id,))
             self.db.execute("DELETE FROM documents WHERE id = ?", (document_id,))
+
+
+def next_time(at: str, repeat: str, now: str) -> str:
+    """Takroriy eslatmaning hozirdan keyingi vaqti."""
+    moment = datetime.strptime(at, TIME_FORMAT)
+    while True:
+        moment += timedelta(days=7 if repeat == "haftalik" else 1)
+        if repeat == "ish_kunlari" and moment.weekday() >= 5:
+            continue
+        if (text := moment.strftime(TIME_FORMAT)) > now:
+            return text
 
 
 WORD = re.compile(r"[\w']+")
