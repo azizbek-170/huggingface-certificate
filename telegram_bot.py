@@ -40,6 +40,7 @@ class TelegramBot:
         client: Any = None,
         reset: Callable[[], None] | None = None,
         translate: Callable[[str], str] = str,
+        other: Callable[[int, str, str], None] | None = None,
     ):
         self.token = token
         self.owner_id = owner_id  # faqat shu ID'dan kelgan xabarga javob beriladi
@@ -47,6 +48,7 @@ class TelegramBot:
         self.client = client or httpx2.Client(timeout=POLL_SECONDS + 10)
         self.reset = reset  # /yangi: suhbatni boshidan boshlaydi
         self.translate = translate  # bot xabarlari ham tanlangan tilda
+        self.other = other  # boshqalar yozgani: javob berilmaydi, faqat eslab qolinadi
         self.offset = 0
         self.stop = threading.Event()
 
@@ -66,7 +68,11 @@ class TelegramBot:
         message = update.get("message") or {}
         text = message.get("text")
         sender = (message.get("from") or {}).get("id")
-        if not text or sender != self.owner_id:
+        if not text:
+            return
+        if sender != self.owner_id:
+            if self.other:
+                self.other(message["chat"]["id"], (message.get("from") or {}).get("first_name", ""), text)
             return
         chat_id = message["chat"]["id"]
         if text.strip() == "/start":

@@ -20,11 +20,11 @@ from web import App, AppError
 
 WORDS = json.loads((ROOT / "web" / "tarjima.json").read_text(encoding="utf-8"))
 # Tarjima qilinmaydi: nomlar va til tugmalari.
-SAME = {"Zukkobek", "UZ", "RU", "EN", "O'zbekcha", "Русский", "English", "×", "‹", "›", "{{TOKEN}}"}
+SAME = {"Zukkobek", "UZ", "RU", "EN", "O'zbekcha", "Русский", "YouTube", "Instagram", "Facebook", "LinkedIn", "English", "×", "‹", "›", "{{TOKEN}}"}
 # Oynada matni ko'rinadigan xatolar.
 SHOWN = {
     "AppError", "SettingsError", "VoiceError", "RecordingError", "AutostartError",
-    "DocumentError", "NewsError", "LLMError",
+    "DocumentError", "NewsError", "LLMError", "SocialError",
 }  # fmt: skip
 
 

@@ -61,6 +61,7 @@ from telegram_account import TelegramAccount
 from alarm import Alarm, watch
 from webpages import WebTools
 from telegram_bot import TelegramBot, send_due_reminders
+from social import CLIENT_ID, ENV, NAMES, Social, SocialError
 from voice import my_voice
 from voice.gemini import GeminiVoiceError, read_aloud
 from voice.local import VoiceError, make_speech, original_speech, warm_up
@@ -140,6 +141,7 @@ class App:
         folder: Path,
         account: TelegramAccount | None = None,
         env_file: Path | None = None,
+        social: Social | None = None,
     ):
         self.storage = storage
         self._set_llm(llm)
@@ -149,9 +151,12 @@ class App:
         self.voice_key = ""  # GEMINI_API_KEY bo'lsa, javoblarni Gemini ovozi o'qiydi
         self.telegram_on = False  # start_telegram ishga tushirganda True bo'ladi
         self.bot_name = ""  # masalan @mening_botim
+        self.bot: TelegramBot | None = None
+        self.telegram_lock: socket.socket | None = None
+        self.social = social or Social()
         self.account = account or TelegramAccount()
         self.pages = WebTools()
-        self.tools = build_tools(storage, getattr(llm, "see", None), self.account, self.pages)
+        self.tools = build_tools(storage, getattr(llm, "see", None), self.account, self.pages, self.social)
         self.busy = threading.Lock()  # bir vaqtda bitta savol
         self.question: dict[str, str] | None = None  # kutilayotgan ruxsat savoli
         self.answered = threading.Event()
@@ -204,8 +209,12 @@ class App:
 
     def _use_llm(self, llm: LLM) -> None:
         self._set_llm(llm)
-        self.tools = build_tools(self.storage, getattr(llm, "see", None), self.account, self.pages)
+        self._rebuild_tools()
         self.new_chat()
+
+    def _rebuild_tools(self) -> None:
+        see = getattr(self.llm, "see", None)
+        self.tools = build_tools(self.storage, see, self.account, self.pages, self.social)
 
     def system_prompt(self) -> str:
         """Qoidalar, profil va tanlangan muomala uslubi."""
@@ -448,6 +457,8 @@ class App:
             "settings": load_settings(self.folder),
             "voices": list(VOICES),
             "connections": self.connections(),
+            "social": self.social.status(),
+            "youtube_client": CLIENT_ID,
             "installed": INSTALLED,
             "autostart": autostart.is_on(),
             "backup": (backup.list_backups(self.folder) or [""])[-1],
@@ -492,6 +503,65 @@ class App:
             raise AppError(str(error)) from error
         finally:
             self.busy.release()
+
+    # ----- Ijtimoiy tarmoqlar -----
+
+    def connect_social(self, service: str, token: str, owner: str = "") -> str:
+        """Token'ni sinaydi va .env ga yozadi. Token oynaga qaytarilmaydi."""
+        if service not in ENV:
+            raise AppError("Xizmatni ro'yxatdan tanlang.")
+        owner = owner.strip()
+        if service == "telegram" and not re.fullmatch(r"[0-9]{4,15}", owner):
+            raise AppError("Telegram ID'ingiz raqam bo'ladi.")
+        if not self.busy.acquire(blocking=False):
+            raise AppError("Avval javob tugashini kuting.")
+        try:
+            name = self.social.check(service, token)
+            new = {ENV[service]: token.strip()}
+            if service == "telegram":
+                self.stop_telegram()
+                new["TELEGRAM_OWNER_ID"] = owner
+            self.env_file.parent.mkdir(parents=True, exist_ok=True)
+            for field, value in new.items():
+                set_key(self.env_file, field, value)
+            self.social.tokens[service] = token.strip()
+            if service == "telegram":
+                start_telegram(new, self)
+            self._tools_changed()
+            return name
+        except SocialError as error:
+            raise AppError(str(error)) from error
+        finally:
+            self.busy.release()
+
+    def connect_youtube(self, token: str, seconds: int) -> None:
+        try:
+            self.social.set_youtube(token, seconds)
+        except SocialError as error:
+            raise AppError(str(error)) from error
+        self._tools_changed()
+
+    def disconnect_social(self, service: str) -> None:
+        if service not in NAMES:
+            raise AppError("Xizmatni ro'yxatdan tanlang.")
+        if service == "telegram":
+            self.stop_telegram()
+        if service in ENV and self.env_file.exists():
+            set_key(self.env_file, ENV[service], "")
+        self.social.disconnect(service)
+        self._tools_changed()
+
+    def stop_telegram(self) -> None:
+        if self.bot:
+            self.bot.stop.set()
+        if self.telegram_lock:
+            self.telegram_lock.close()
+        self.bot, self.telegram_lock, self.telegram_on = None, None, False
+
+    def _tools_changed(self) -> None:
+        """Suhbat uzilmaydi, keyingi savol yangi tool'lar bilan ketadi."""
+        self._rebuild_tools()
+        self.agent.tools = self.tools
 
     def save_settings(
         self, voice: str, style: str, name: str | None = None, lang: str | None = None
@@ -696,6 +766,14 @@ class App:
                 return self.connect(
                     str(body["provider"]), str(body["key"]), None if name is None else str(name)
                 )
+            case "/api/social/connect":
+                return self.connect_social(
+                    str(body["service"]), str(body["token"]), str(body.get("owner", ""))
+                )
+            case "/api/social/youtube":
+                return self.connect_youtube(str(body["token"]), int(body["seconds"]))
+            case "/api/social/disconnect":
+                return self.disconnect_social(str(body["service"]))
             case "/api/quit":
                 return self.closed.set()
             case "/api/speech":
@@ -811,7 +889,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' blob:; media-src blob:; frame-ancestors 'none'; "
+            # accounts.google.com: faqat YouTube'ga ruxsat berish oynasi uchun
+            "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; "
+            "connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; "
+            "img-src 'self' blob:; media-src blob:; frame-ancestors 'none'; "
             "base-uri 'none'; form-action 'none'",
         )
         self.end_headers()
@@ -874,9 +955,12 @@ def start_telegram(env: Mapping[str, str | None], app: App) -> bool:
             agent.messages = []
 
     bot = TelegramBot(token, int(owner), answer, reset=reset, translate=app.translate)
+    bot.other = lambda *message: app.social.inbox.append(message)
+    bot.stop = stop = threading.Event()  # "Uzish" bosilsa, bot va eslatmalar to'xtaydi
+    app.bot = bot
 
     def remind() -> None:
-        while True:
+        while not stop.is_set():
             try:
                 app.storage.roll_reminders(now())
                 send_due_reminders(app.storage, lambda text: bot.send(int(owner), app.translate(text)), now)
@@ -900,7 +984,7 @@ def start_telegram(env: Mapping[str, str | None], app: App) -> bool:
         return True
 
     def keep_trying() -> None:
-        while connect() is None:
+        while not stop.is_set() and connect() is None:
             threading.Event().wait(TELEGRAM_RETRY)
 
     connected = connect()
@@ -986,7 +1070,7 @@ def main() -> int:
         return 1
     storage.import_dates(dates)
     try:
-        app = App(llm, storage, DATA, TelegramAccount.from_env(env), ENV_FILE)
+        app = App(llm, storage, DATA, TelegramAccount.from_env(env), ENV_FILE, Social(env))
         app.voice_key = (env.get("GEMINI_API_KEY") or "").strip()
         telegram = start_telegram(env, app)
     except OSError:

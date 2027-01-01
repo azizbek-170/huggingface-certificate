@@ -1,6 +1,6 @@
 ; Zukkobek-Setup.exe ni yig'ish: ISCC.exe /DAppFiles=<yig'ilgan papka> installer\zukkobek.iss
 ; Administrator huquqi kerak emas: faqat joriy foydalanuvchi uchun o'rnatiladi.
-#define Version "1.3.0"
+#define Version "1.4.0"
 #ifndef AppFiles
   #define AppFiles "..\dist\Zukkobek"
 #endif
@@ -10,7 +10,7 @@ AppId={{7D0C6A7E-52B4-4B0E-9B63-5B7E5E7A2F41}
 AppName=Zukkobek
 AppVersion={#Version}
 AppPublisher=azizbek-170
-AppPublisherURL=https://github.com/azizbek-170/huggingface-certificate
+AppPublisherURL=https://github.com/azizbek-170/zukkobek-ai-agent-huggingface-certificate1
 DefaultDirName={autopf}\Zukkobek
 DisableProgramGroupPage=yes
 DisableDirPage=yes

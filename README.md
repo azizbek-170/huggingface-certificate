@@ -55,6 +55,18 @@ Safety:
 - `read_page` opens only public http(s) addresses, never the local network. A link that the user did not type, or that did not come from a Wikipedia search, opens only after the user confirms.
 - `calculate` does not use `eval` or `exec`. It accepts only numbers and arithmetic operators.
 
+## Social accounts
+
+Connect them in Settings, under "Ijtimoiy tarmoqlar". The tools of a service appear only after it is connected, and every reply or post asks first. Tokens are stored in `.env` on your computer; the YouTube permission is kept in memory for about an hour.
+
+| Service | What it does | What you need |
+|---|---|---|
+| YouTube | channel statistics, comments, replies, playlists | Google's permission window. The OAuth client must list `http://127.0.0.1:8040` under "Authorized JavaScript origins". |
+| Instagram | statistics, comments, replies | Business or Creator account, Meta access token |
+| Facebook | Page statistics, replies, posts | a Page and a Meta access token |
+| LinkedIn | public posts | access token from the LinkedIn developer page |
+| Telegram bot | messages sent to the bot, sending as the bot | BotFather token and your Telegram ID |
+
 ## Chat window
 
 - Attach a picture or a document with the button, by pasting or by dropping it. Pictures need your own key: they are never sent through the shared server, and they are not saved to disk.

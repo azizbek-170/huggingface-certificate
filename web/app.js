@@ -190,6 +190,7 @@ function showDates() {
   $("shared-note").hidden = !state.shared;
   renderModels();
   renderConnections();
+  renderSocial();
   renderSettings();
   $("autostart").checked = state.autostart;
   $("quit").hidden = !state.installed;
@@ -279,6 +280,62 @@ function renderConnections() {
     list.append(row);
   }
 }
+
+// ---------- Ijtimoiy tarmoqlar ----------
+
+function renderSocial() {
+  for (const box of document.querySelectorAll(".social")) {
+    const on = Boolean(state.social && state.social[box.dataset.service]);
+    const mark = box.querySelector(".state");
+    mark.textContent = on ? t("ulangan") : t("ulanmagan");
+    mark.className = on ? "state on" : "state off";
+    box.querySelector("[data-off]").hidden = !on;
+  }
+}
+
+for (const form of document.querySelectorAll("form[data-social]")) {
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const button = form.querySelector(".main");
+    button.disabled = true;
+    const owner = form.elements.owner ? form.elements.owner.value : "";
+    const body = { service: form.dataset.social, token: form.elements.token.value, owner };
+    if (await act("social/connect", body)) form.reset();  // token sahifada qolmaydi
+    button.disabled = false;
+  };
+}
+for (const button of document.querySelectorAll("[data-off]")) {
+  button.onclick = () => act("social/disconnect", { service: button.dataset.off });
+}
+
+// Google skripti faqat YouTube bo'limi ochilganda yuklanadi. Kirish oynasi tugma bosilgan
+// zahoti ochilishi kerak, shuning uchun u oldindan tayyorlanadi.
+let googleClient = null;
+
+function prepareYoutube() {
+  if (document.getElementById("gsi")) return;
+  const script = document.createElement("script");
+  script.id = "gsi";
+  script.src = "https://accounts.google.com/gsi/client";
+  script.onload = () => {
+    googleClient = google.accounts.oauth2.initTokenClient({
+      client_id: state.youtube_client,
+      scope: "https://www.googleapis.com/auth/youtube.force-ssl",
+      callback: (answer) => {
+        if (!answer.access_token) return;
+        act("social/youtube", { token: answer.access_token, seconds: Number(answer.expires_in) });
+      },
+    });
+    $("youtube-connect").disabled = false;
+  };
+  script.onerror = () => script.remove();
+  document.head.append(script);
+}
+document.querySelector('.social[data-service="youtube"]').ontoggle = prepareYoutube;
+$("youtube-connect").onclick = () => {
+  if (googleClient) googleClient.requestAccessToken();
+  else prepareYoutube();
+};
 
 let settingsChanged = false; // tanlangan, lekin hali saqlanmagan sozlama bormi
 

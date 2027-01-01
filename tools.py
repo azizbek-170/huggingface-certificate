@@ -31,6 +31,7 @@ from pydantic import (
 import computer
 import news
 import youtube
+from social import Social
 from documents import search_chunks
 from storage import TIME_FORMAT, Storage, normalize
 from telegram_account import TelegramAccount
@@ -819,6 +820,7 @@ def build_tools(
     see: Callable[[str, bytes], str] | None = None,
     account: TelegramAccount | None = None,
     pages: WebTools | None = None,
+    social: Social | None = None,
 ) -> dict[str, Tool]:
     """Hamma tool'lar ro'yxati. see: rasmga qaraydigan LLM, account: Telegram akkaunt."""
     own = StorageTools(storage)
@@ -856,4 +858,6 @@ def build_tools(
         make_tool(open_video, ready=True),
         make_tool(calculate),
     ]
+    # Ijtimoiy tarmoqlar: faqat ulanganlari
+    tools += [make_tool(func, question=question) for func, question in (social or Social()).actions()]
     return {tool.name: tool for tool in tools}

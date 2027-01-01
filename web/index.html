@@ -151,6 +151,64 @@
         </article>
 
         <article class="card">
+          <h2>Ijtimoiy tarmoqlar</h2>
+          <p class="hint">Har qanday javob yoki post yuborishdan oldin Zukkobek sizdan ruxsat so'raydi. So'ralgan izoh va xabarlar javob uchun AI modeliga yuboriladi.</p>
+          <details class="social" data-service="youtube">
+            <summary><span>YouTube</span><span class="state"></span></summary>
+            <p class="hint">Google oynasida ruxsat berasiz, parolingiz Zukkobekka kelmaydi. Ruxsat bir soatcha amal qiladi.</p>
+            <button type="button" class="main" id="youtube-connect">YouTube'ni ulash</button>
+            <button type="button" class="link" data-off="youtube" hidden>Uzish</button>
+          </details>
+          <details class="social" data-service="instagram">
+            <summary><span>Instagram</span><span class="state"></span></summary>
+            <p class="hint">Faqat Business yoki Creator akkaunt. Meta'dan olingan access token kerak.</p>
+            <form class="stack" data-social="instagram">
+              <label class="field">Token
+                <input name="token" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required>
+              </label>
+              <button class="main">Ulash</button>
+              <button type="button" class="link" data-off="instagram" hidden>Uzish</button>
+            </form>
+          </details>
+          <details class="social" data-service="facebook">
+            <summary><span>Facebook</span><span class="state"></span></summary>
+            <p class="hint">Faqat Facebook sahifasi (Page), shaxsiy profil emas. Meta'dan olingan access token kerak.</p>
+            <form class="stack" data-social="facebook">
+              <label class="field">Token
+                <input name="token" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required>
+              </label>
+              <button class="main">Ulash</button>
+              <button type="button" class="link" data-off="facebook" hidden>Uzish</button>
+            </form>
+          </details>
+          <details class="social" data-service="linkedin">
+            <summary><span>LinkedIn</span><span class="state"></span></summary>
+            <p class="hint">LinkedIn dasturchilar sahifasidan olingan access token kerak.</p>
+            <form class="stack" data-social="linkedin">
+              <label class="field">Token
+                <input name="token" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required>
+              </label>
+              <button class="main">Ulash</button>
+              <button type="button" class="link" data-off="linkedin" hidden>Uzish</button>
+            </form>
+          </details>
+          <details class="social" data-service="telegram">
+            <summary><span>Telegram bot</span><span class="state"></span></summary>
+            <p class="hint">BotFather bergan token va o'zingizning Telegram ID raqamingiz. Bot faqat sizga javob beradi.</p>
+            <form class="stack" data-social="telegram">
+              <label class="field">Token
+                <input name="token" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required>
+              </label>
+              <label class="field">Telegram ID raqamingiz
+                <input name="owner" inputmode="numeric" autocomplete="off" maxlength="15" required>
+              </label>
+              <button class="main">Ulash</button>
+              <button type="button" class="link" data-off="telegram" hidden>Uzish</button>
+            </form>
+          </details>
+        </article>
+
+        <article class="card">
           <h2>Siz haqingizda</h2>
           <p class="hint">Zukkobek har bir javobda shuni hisobga oladi. Parol va hujjat raqamlarini yozmang.</p>
           <form id="profile-form" class="stack">

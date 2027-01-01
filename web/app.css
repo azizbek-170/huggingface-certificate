@@ -300,3 +300,11 @@ dialog .quiet:hover { background: rgb(0 0 0 / .08); }
 .status-list li:last-child { border-bottom: 0; }
 .status-list .on { color: var(--turquoise); font-weight: 600; }
 .status-list .off { color: var(--danger-text); font-weight: 600; }
+
+.social { border-bottom: 1px solid var(--line); }
+.social:last-child { border-bottom: 0; }
+.social summary { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; cursor: pointer; }
+.social .state { font-weight: 600; font-size: 14px; }
+.social .state.on { color: var(--turquoise); }
+.social .state.off { color: var(--danger-text); }
+.social[open] { padding-bottom: 12px; }
