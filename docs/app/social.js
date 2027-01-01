@@ -88,6 +88,16 @@ const telegram = {
   async check(token, send) {
     return `@${(await telegram.call(token, "getMe", {}, send)).username}`;
   },
+  /** Suhbat tarixida chat ID saqlanmaydi, shuning uchun ism bilan ham topiladi. */
+  async chatId(token, chat, send) {
+    if (/^(-?\d+|@\w+)$/.test(chat)) return chat;
+    const updates = await telegram.call(token, "getUpdates", { offset: -20 }, send);
+    const wanted = chat.toLowerCase();
+    const found = new Set(updates.map((u) => u.message)
+      .filter((m) => m?.from?.first_name?.toLowerCase() === wanted).map((m) => m.chat.id));
+    if (found.size !== 1) throw new ToolError("Bu ism bo'yicha bitta chat topilmadi. telegram_messages dan chat ID'ni ol.");
+    return String([...found][0]);
+  },
   tools(token, confirm, send) {
     return [
       {
@@ -104,9 +114,10 @@ const telegram = {
       {
         name: "telegram_send",
         description: "Bot nomidan xabar yuboradi: chatga javob yoki kanalga post. Faqat foydalanuvchi so'raganda ishlat.",
-        properties: { chat: text("telegram_messages dagi chat ID yoki @kanal_nomi", 100), text: text("Xabar matni") },
+        properties: { chat: text("telegram_messages dagi chat ID, yozgan odamning ismi yoki @kanal_nomi", 100), text: text("Xabar matni") },
         async run({ chat, text: message }) {
-          const found = await telegram.call(token, "getChat", { chat_id: chat }, send);
+          const id = await telegram.chatId(token, chat, send);
+          const found = await telegram.call(token, "getChat", { chat_id: id }, send);
           if (!(await confirm("askSend", `${found.title ?? found.first_name ?? chat}\n${message}`))) return DENIED;
           await telegram.call(token, "sendMessage", { chat_id: found.id, text: message }, send);
           return "Yuborildi.";

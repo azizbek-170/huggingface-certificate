@@ -29,7 +29,9 @@
     <div id="messages" aria-live="polite"></div>
     <form id="ask">
       <textarea id="question" rows="1" maxlength="4000" data-hint="askHint" enterkeyhint="send"></textarea>
-      <button class="main" id="send" data-t="send"></button>
+      <button type="button" class="icon" id="mic" data-label="mic" hidden>🎤</button>
+      <button type="button" class="icon" id="sound" data-label="sound" aria-pressed="false" hidden>🔇</button>
+      <button class="main icon" id="send" data-label="send">➤</button>
     </form>
   </section>
 

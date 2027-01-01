@@ -33,3 +33,16 @@ test("LinkedIn serveri begona saytdan va buzuq so'rovni o'tkazmaydi", async () =
   assert.equal((await ask("https://z.app", "{")).status, 400);
   assert.equal((await ask("https://z.app", JSON.stringify({ token: "a b" }))).status, 400);
 });
+
+test("Telegram'da ism bo'yicha chat ID topiladi", async () => {
+  let sentTo;
+  const send = async (url, options) => {
+    const method = url.split("/").pop();
+    if (method === "getUpdates") return Response.json({ ok: true, result: [{ message: { chat: { id: 55 }, from: { first_name: "Ali" }, text: "salom" } }] });
+    if (method === "sendMessage") sentTo = options.body.get("chat_id");
+    return Response.json({ ok: true, result: { id: Number(options.body.get("chat_id")), first_name: "Ali" } });
+  };
+  const tools = new Map(SERVICES.telegram.tools("1:abc", async () => true, send).map((tool) => [tool.name, tool]));
+  assert.equal(await runTool(tools, "telegram_send", JSON.stringify({ chat: "ali", text: "a" })), "Yuborildi.");
+  assert.equal(sentTo, "55");
+});

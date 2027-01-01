@@ -48,6 +48,7 @@ const tools = makeTools(store, (kind, text) => confirmDelete(kind === "task" ? "
     voice = on;
     write("voice", on);
     if (!on) speechSynthesis.cancel();
+    paintSound();
     return true;
   },
 });
@@ -61,8 +62,60 @@ function speak(text) {
   const speech = new SpeechSynthesisUtterance(text);
   if (found) speech.voice = found;
   speech.lang = found?.lang ?? { uz: "tr-TR", ru: "ru-RU", en: "en-US" }[wanted[0]];
+  speech.onerror = (event) => {
+    if (!["canceled", "interrupted"].includes(event.error)) addMessage(t("noVoice"), "error");
+  };
   speechSynthesis.cancel();
   speechSynthesis.speak(speech);
+}
+
+function paintSound() {
+  $("sound").textContent = voice ? "🔊" : "🔇";
+  $("sound").setAttribute("aria-pressed", String(voice));
+}
+if (window.speechSynthesis) {
+  $("sound").hidden = false;
+  paintSound();
+  $("sound").onclick = () => {
+    voice = !voice;
+    write("voice", voice);
+    paintSound();
+    if (voice) speak(t("soundOn"));
+    else speechSynthesis.cancel();
+  };
+}
+
+// Gapirib yozish: ovozni brauzerning o'z xizmati matnga aylantiradi
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Recognition) {
+  let listening = null;
+  $("mic").hidden = false;
+  $("mic").onclick = () => {
+    if (listening) return listening.stop();
+    if (busy) return;
+    window.speechSynthesis?.cancel();
+    const recognition = new Recognition();
+    recognition.lang = { uz: "uz-UZ", ru: "ru-RU", en: "en-US" }[lang] ?? "uz-UZ";
+    recognition.onresult = (event) => {
+      const heard = event.results[0][0].transcript.trim();
+      if (!heard) return;
+      $("question").value = "";
+      fitQuestion();
+      sendQuestion(heard);
+    };
+    recognition.onerror = (event) => {
+      if (["aborted", "no-speech"].includes(event.error)) return;
+      addMessage(t(event.error === "not-allowed" ? "micDenied" : "micFailed"), "error");
+      scrollDown();
+    };
+    recognition.onend = () => {
+      listening = null;
+      $("mic").classList.remove("on");
+    };
+    listening = recognition;
+    $("mic").classList.add("on");
+    recognition.start();
+  };
 }
 window.speechSynthesis?.getVoices(); // ro'yxat oldindan yuklansin
 
@@ -197,6 +250,7 @@ function setLanguage(code) {
   lang = code;
   document.documentElement.lang = code;
   document.querySelectorAll("[data-t]").forEach((node) => { node.textContent = t(node.dataset.t); });
+  document.querySelectorAll("[data-label]").forEach((node) => { node.setAttribute("aria-label", t(node.dataset.label)); });
   document.querySelectorAll("[data-hint]").forEach((node) => {
     node.placeholder = t(node.dataset.hint);
     node.setAttribute("aria-label", t(node.dataset.hint));
