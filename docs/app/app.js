@@ -1,6 +1,9 @@
 // Telefon ilovasining ekrani. Fikrlash va tool'lar core.js da.
-import { ask, checkKey, daysBetween, isoDate, makeTools, systemPrompt } from "./core.js";
+import { ask, checkKey, daysBetween, isoDate, makeTools, mergeBackup, systemPrompt } from "./core.js";
 import { LANGS, WORDS } from "./words.js";
+import * as youtube from "./youtube.js";
+import * as instagram from "./instagram.js";
+import { SERVICES } from "./social.js";
 
 const $ = (id) => document.getElementById(id);
 const KEEP = 60; // ekranda qoladigan oxirgi xabarlar
@@ -36,7 +39,155 @@ let chat = read("chat", []);
 let key = read("key", "");
 let name = read("name", "");
 let lang = read("lang", localStorage.lang); // yuklab olish sahifasida tanlangan til
-const tools = makeTools(store, (kind, text) => confirmDelete(kind === "task" ? "askTask" : "askNote", text));
+let voice = read("voice", false);
+let links = []; // shu javobga qo'shiladigan ochish tugmalari
+const tools = makeTools(store, (kind, text) => confirmDelete(kind === "task" ? "askTask" : "askNote", text), undefined, {
+  open: (label, url) => links.push({ label, url }),
+  voice(on) {
+    if (!window.speechSynthesis) return false;
+    voice = on;
+    write("voice", on);
+    if (!on) speechSynthesis.cancel();
+    return true;
+  },
+});
+
+/** O'zbek ovozi ko'p telefonda yo'q: unda lotin yozuvini yaqin o'qiydigan turk ovozi olinadi. */
+function speak(text) {
+  if (!voice || !window.speechSynthesis) return;
+  const wanted = /[а-яё]/i.test(text) ? ["ru"] : lang === "en" ? ["en"] : ["uz", "tr"];
+  const voices = speechSynthesis.getVoices();
+  const found = wanted.map((code) => voices.find((item) => item.lang.startsWith(code))).find(Boolean);
+  const speech = new SpeechSynthesisUtterance(text);
+  if (found) speech.voice = found;
+  speech.lang = found?.lang ?? { uz: "tr-TR", ru: "ru-RU", en: "en-US" }[wanted[0]];
+  speechSynthesis.cancel();
+  speechSynthesis.speak(speech);
+}
+window.speechSynthesis?.getVoices(); // ro'yxat oldindan yuklansin
+
+if (youtube.CLIENT_ID) {
+  const ask_ = (question, text) => confirmAction(question, text, "yes");
+  for (const tool of youtube.youtubeTools(youtube.api, ask_)) tools.set(tool.name, tool);
+  youtube.prepare(showYoutube);
+}
+
+function showYoutube() {
+  $("youtube").hidden = !youtube.CLIENT_ID;
+  $("youtube-connect").textContent = t(youtube.connected() ? "youtubeOff" : "youtubeOn");
+  $("youtube-state").textContent = youtube.connected() ? t("youtubeReady") : "";
+}
+$("youtube-connect").onclick = () => {
+  if (!youtube.connected()) return youtube.connect();
+  youtube.disconnect();
+  showYoutube();
+};
+
+let instagramToken = read("instagram", "");
+const instagramCall = (token) => (path, params, post) => instagram.request(token, path, params, post);
+
+function useInstagram() {
+  const call = (...args) => instagramCall(instagramToken)(...args);
+  for (const tool of instagram.instagramTools(call, (question, text) => confirmAction(question, text, "yes"))) {
+    if (instagramToken) tools.set(tool.name, tool);
+    else tools.delete(tool.name);
+  }
+}
+useInstagram();
+
+$("instagram-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const typed = $("instagram-token").value.trim();
+  if (!typed) return;
+  $("instagram-save").disabled = true;
+  $("instagram-state").textContent = t("keyChecking");
+  try {
+    const { username } = await instagram.account(instagramCall(typed));
+    instagramToken = typed;
+    write("instagram", typed);
+    useInstagram();
+    $("instagram-token").value = "";
+    $("instagram-state").textContent = `@${username} ✓`;
+  } catch (error) {
+    console.warn(error);
+    $("instagram-state").textContent = t("instagramFailed");
+  } finally {
+    $("instagram-save").disabled = false;
+  }
+};
+$("instagram-off").onclick = () => {
+  instagramToken = "";
+  localStorage.removeItem("zukkobek.instagram");
+  useInstagram();
+  $("instagram-state").textContent = "";
+};
+
+// Facebook, Telegram, LinkedIn: bir xil sozlama bloki
+const socials = Object.entries(SERVICES).map(([id, service]) => {
+  let token = read(id, "");
+  const ask_ = (question, text) => confirmAction(question, text, "yes");
+  const use = () => {
+    for (const tool of service.tools(token, ask_)) {
+      if (token) tools.set(tool.name, tool);
+      else tools.delete(tool.name);
+    }
+  };
+  use();
+
+  const box = document.createElement("details");
+  box.className = "block";
+  const form = document.createElement("form");
+  const input = document.createElement("input");
+  Object.assign(input, { type: "password", autocomplete: "off", spellcheck: false, required: true });
+  input.setAttribute("aria-label", `${service.title} token`);
+  input.placeholder = "Token";
+  const help = document.createElement("p");
+  const save = document.createElement("button");
+  save.className = "main";
+  const off = document.createElement("button");
+  off.type = "button";
+  const state = document.createElement("p");
+  state.setAttribute("role", "status");
+  const title = document.createElement("summary");
+  title.textContent = service.title;
+  form.append(input, save, state);
+  box.append(title, help, form, off);
+  $("key-box").before(box);
+
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const typed = input.value.trim();
+    if (!typed) return;
+    save.disabled = true;
+    state.textContent = t("keyChecking");
+    try {
+      const label = await service.check(typed);
+      token = typed;
+      write(id, typed);
+      use();
+      input.value = "";
+      state.textContent = `${label} ✓`;
+    } catch (error) {
+      console.warn(error.message);
+      state.textContent = t("instagramFailed");
+    } finally {
+      save.disabled = false;
+    }
+  };
+  off.onclick = () => {
+    token = "";
+    localStorage.removeItem(`zukkobek.${id}`);
+    use();
+    state.textContent = "";
+  };
+
+  return () => {
+    help.textContent = t(`${id}Help`);
+    save.textContent = t("connect");
+    off.textContent = t("unlink");
+    state.textContent = token ? t("instagramReady") : "";
+  };
+});
 
 // ---------- Til ----------
 
@@ -53,7 +204,11 @@ function setLanguage(code) {
   document.querySelectorAll("[data-lang]").forEach((button) => button.setAttribute("aria-pressed", button.dataset.lang === code));
   $("key-state").textContent = key ? t("keyHere") : "";
   $("name-state").textContent = "";
+  $("backup-state").textContent = "";
+  socials.forEach((show) => show());
+  $("instagram-state").textContent = instagramToken ? t("instagramReady") : "";
   showInstall();
+  showYoutube();
   showChat();
   showTasks();
   showNotes();
@@ -88,7 +243,10 @@ function makeButton(text, onclick, className = "") {
   return button;
 }
 
-function confirmDelete(question, text) {
+const confirmDelete = (question, text) => confirmAction(question, text, "remove");
+
+function confirmAction(question, text, yes) {
+  $("confirm-yes").textContent = t(yes);
   $("confirm-question").textContent = t(question);
   $("confirm-text").textContent = text;
   const dialog = $("confirm");
@@ -139,6 +297,8 @@ function showChat() {
 async function sendQuestion(question) {
   if (busy || !question) return;
   busy = true;
+  links = [];
+  window.speechSynthesis?.cancel();
   $("send").disabled = true;
   $("messages").querySelector(".welcome")?.remove();
   addMessage(question, "user");
@@ -150,7 +310,16 @@ async function sendQuestion(question) {
       onStep: () => { status.textContent = t("working"); },
     });
     status.remove();
-    addMessage(answer, "assistant");
+    const node = addMessage(answer, "assistant");
+    for (const { label, url } of links) {
+      const link = make("a", `${label} ↗`, "open-app");
+      link.href = url;
+      if (url.startsWith("https:")) link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      node.append(link);
+    }
+    scrollDown();
+    speak(answer);
     chat = [...chat, { role: "user", content: question }, { role: "assistant", content: answer }].slice(-KEEP);
     write("chat", chat);
   } catch (error) {
@@ -295,6 +464,30 @@ $("clear-key").onclick = async () => {
   key = "";
   localStorage.removeItem("zukkobek.key");
   $("key-state").textContent = "";
+};
+
+// ---------- Zaxira nusxa ----------
+
+$("backup").onclick = () => {
+  const link = make("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify({ tasks: store.tasks, notes: store.notes })], { type: "application/json" }));
+  link.download = `zukkobek-${isoDate(new Date())}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+$("restore").onchange = async (event) => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    const saved = JSON.parse(await file.text());
+    if (!Array.isArray(saved.tasks) || !Array.isArray(saved.notes)) throw new Error("format");
+    mergeBackup(store, saved);
+    store.save();
+    $("backup-state").textContent = t("restored");
+  } catch {
+    $("backup-state").textContent = t("restoreFailed");
+  }
+  event.target.value = "";
 };
 
 // ---------- O'rnatish ----------

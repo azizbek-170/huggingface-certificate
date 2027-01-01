@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src 'self' https://www.googleapis.com https://graph.facebook.com https://api.telegram.org https://accounts.google.com/gsi/ https://generativelanguage.googleapis.com https://*.wikipedia.org; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Zukkobek</title>
 <meta name="description" content="Zukkobek telefoningizda: suhbat, vazifalar va eslatmalar.">
@@ -68,8 +68,27 @@
     <div class="block">
       <h3 data-t="dataTitle"></h3>
       <p data-t="dataHelp"></p>
+      <button id="backup" data-t="backup"></button>
+      <label><span data-t="restore"></span><input type="file" id="restore" accept=".json,application/json"></label>
+      <p id="backup-state" role="status"></p>
       <button id="clear-chat" data-t="clearChat"></button>
     </div>
+    <div class="block" id="youtube" hidden>
+      <h3>YouTube</h3>
+      <p data-t="youtubeHelp"></p>
+      <button class="main" id="youtube-connect"></button>
+      <p id="youtube-state" role="status"></p>
+    </div>
+    <details class="block">
+      <summary>Instagram</summary>
+      <p data-t="instagramHelp"></p>
+      <form id="instagram-form">
+        <label><span>Access token</span><input type="password" id="instagram-token" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+        <button class="main" id="instagram-save" data-t="instagramOn"></button>
+        <p id="instagram-state" role="status"></p>
+      </form>
+      <button id="instagram-off" data-t="instagramOff"></button>
+    </details>
     <details class="block" id="key-box">
       <summary data-t="keyTitle"></summary>
       <p data-t="keyHelp"></p>
@@ -98,7 +117,7 @@
 <dialog id="confirm">
   <p id="confirm-question"></p>
   <p id="confirm-text"></p>
-  <form method="dialog"><button value="no" data-t="cancel"></button><button value="yes" class="main" data-t="remove"></button></form>
+  <form method="dialog"><button value="no" data-t="cancel"></button><button value="yes" class="main" id="confirm-yes"></button></form>
 </dialog>
 </body>
 </html>

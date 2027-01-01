@@ -77,5 +77,7 @@ nav button[aria-current="page"] { color: var(--ivory); border-top-color: var(--a
 dialog { width: min(420px, 100% - 32px); border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--ivory); padding: 20px; }
 dialog::backdrop { background: #000a; }
 #confirm-question { font-weight: 600; }
-#confirm-text { margin: 8px 0 20px; color: var(--soft); max-height: 40vh; overflow: auto; overflow-wrap: anywhere; }
+#confirm-text { margin: 8px 0 20px; color: var(--soft); max-height: 40vh; overflow: auto; overflow-wrap: anywhere; white-space: pre-line; }
 dialog form { display: flex; justify-content: flex-end; gap: 10px; }
+
+.open-app { display: block; width: fit-content; margin-top: 10px; padding: 8px 18px; border-radius: 12px; background: #f2a82d; color: #0a1029; font-weight: 700; text-decoration: none; }
