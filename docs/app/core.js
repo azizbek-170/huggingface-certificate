@@ -367,6 +367,18 @@ export async function runTool(tools, name, rawInput) {
   }
 }
 
+// ---------- Ovoz ----------
+
+/** Havola, emoji va belgilar o'qilmasin. */
+export const forSpeech = (text) =>
+  text.replace(/https?:\/\/\S+/g, " ").replace(/[\p{Extended_Pictographic}\uFE0F*#_`~|]/gu, "").replace(/\s+/g, " ").trim();
+
+const TURKISH = { sh: "ş", ch: "ç", "o'": "o", "g'": "ğ", j: "c", x: "h", q: "k", "'": "" };
+
+/** Turk ovozi o'zbekcha harflarni to'g'ri aytishi uchun yozuvni moslaydi. */
+export const forTurkishVoice = (text) =>
+  text.toLowerCase().replace(/[‘’ʻʼ`]/g, "'").replace(/sh|ch|o'|g'|[jxq']/g, (part) => TURKISH[part]);
+
 // ---------- LLM ----------
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));

@@ -171,3 +171,9 @@ test("asosiy model band, sekin yoki limiti tugagan bo'lsa, zaxirasi javob beradi
     for (const models of [own, shared]) assert.deepEqual(models, ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
   }
 });
+
+test("o'zbekcha matn turk ovoziga moslanadi", async () => {
+  const { forSpeech, forTurkishVoice } = await import("../docs/app/core.js");
+  assert.equal(forTurkishVoice(forSpeech("Yaxshi, o‘g'il bola! 😊 https://t.me/x Choy ichamiz")), "yahşi, oğil bola! çoy içamiz");
+  assert.equal(forTurkishVoice("Juda QIZIQ"), "cuda kizik");
+});

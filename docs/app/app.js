@@ -1,5 +1,6 @@
 // Telefon ilovasining ekrani. Fikrlash va tool'lar core.js da.
-import { ask, checkKey, daysBetween, isoDate, makeTools, mergeBackup, systemPrompt } from "./core.js";
+import { ask, checkKey, daysBetween, isoDate, makeTools, mergeBackup, systemPrompt, forSpeech, forTurkishVoice } from "./core.js";
+import * as charon from "./speech.js";
 import { LANGS, WORDS } from "./words.js";
 import * as youtube from "./youtube.js";
 import * as instagram from "./instagram.js";
@@ -47,21 +48,38 @@ const tools = makeTools(store, (kind, text) => confirmDelete(kind === "task" ? "
     if (!window.speechSynthesis) return false;
     voice = on;
     write("voice", on);
-    if (!on) speechSynthesis.cancel();
+    if (!on) stopSpeaking();
     paintSound();
     return true;
   },
 });
 
-/** O'zbek ovozi ko'p telefonda yo'q: unda lotin yozuvini yaqin o'qiydigan turk ovozi olinadi. */
+function stopSpeaking() {
+  charon.stop();
+  window.speechSynthesis?.cancel();
+}
+document.addEventListener("pointerdown", charon.unlock);
+document.addEventListener("keydown", charon.unlock);
+
+/** Kompyuterdagi ovoz (Gemini) bilan o'qiydi, olinmasa telefonning o'z ovozi bilan. */
 function speak(text) {
+  if (!voice) return;
+  stopSpeaking();
+  const clean = forSpeech(text);
+  if (clean) charon.say(clean).catch(() => systemSpeak(clean));
+}
+
+/** O'zbek ovozi ko'p telefonda yo'q: unda lotin yozuvini yaqin o'qiydigan turk ovozi olinadi. */
+function systemSpeak(clean) {
   if (!voice || !window.speechSynthesis) return;
-  const wanted = /[а-яё]/i.test(text) ? ["ru"] : lang === "en" ? ["en"] : ["uz", "tr"];
+  const wanted = /[а-яё]/i.test(clean) ? ["ru"] : lang === "en" ? ["en"] : ["uz", "tr"];
   const voices = speechSynthesis.getVoices();
   const found = wanted.map((code) => voices.find((item) => item.lang.startsWith(code))).find(Boolean);
-  const speech = new SpeechSynthesisUtterance(text);
+  const code = found?.lang ?? { uz: "tr-TR", ru: "ru-RU", en: "en-US" }[wanted[0]];
+  const speech = new SpeechSynthesisUtterance(code.startsWith("tr") ? forTurkishVoice(clean) : clean);
   if (found) speech.voice = found;
-  speech.lang = found?.lang ?? { uz: "tr-TR", ru: "ru-RU", en: "en-US" }[wanted[0]];
+  speech.lang = code;
+  speech.rate = 0.95;
   speech.onerror = (event) => {
     if (!["canceled", "interrupted"].includes(event.error)) addMessage(t("noVoice"), "error");
   };
@@ -73,15 +91,16 @@ function paintSound() {
   $("sound").textContent = voice ? "🔊" : "🔇";
   $("sound").setAttribute("aria-pressed", String(voice));
 }
-if (window.speechSynthesis) {
+if (window.AudioContext || window.speechSynthesis) {
   $("sound").hidden = false;
   paintSound();
   $("sound").onclick = () => {
     voice = !voice;
     write("voice", voice);
     paintSound();
+    charon.unlock();
     if (voice) speak(t("soundOn"));
-    else speechSynthesis.cancel();
+    else stopSpeaking();
   };
 }
 
@@ -93,7 +112,7 @@ if (Recognition) {
   $("mic").onclick = () => {
     if (listening) return listening.stop();
     if (busy) return;
-    window.speechSynthesis?.cancel();
+    stopSpeaking();
     const recognition = new Recognition();
     recognition.lang = { uz: "uz-UZ", ru: "ru-RU", en: "en-US" }[lang] ?? "uz-UZ";
     recognition.onresult = (event) => {
@@ -352,7 +371,7 @@ async function sendQuestion(question) {
   if (busy || !question) return;
   busy = true;
   links = [];
-  window.speechSynthesis?.cancel();
+  stopSpeaking();
   $("send").disabled = true;
   $("messages").querySelector(".welcome")?.remove();
   addMessage(question, "user");
