@@ -37,6 +37,8 @@ const store = {
   },
 };
 let chat = read("chat", []);
+let saved = read("history", []); // oldingi suhbatlar, eng yangisi birinchi
+const SAVED = 20;
 let key = read("key", "");
 let name = read("name", "");
 let lang = read("lang", localStorage.lang); // yuklab olish sahifasida tanlangan til
@@ -353,8 +355,33 @@ function showError(code) {
   scrollDown();
 }
 
+/** Hozirgi suhbatni ro'yxatga qo'yib, berilganini (yoki bo'sh suhbatni) ochadi. */
+function switchChat(next) {
+  if (busy) return;
+  stopSpeaking();
+  saved = saved.filter((item) => item !== next);
+  if (chat.length) saved = [chat, ...saved].slice(0, SAVED);
+  chat = next;
+  write("history", saved);
+  write("chat", chat);
+  showChat();
+  scrollDown();
+}
+
+function showOldChats() {
+  if (busy) return;
+  $("old-chats").setAttribute("aria-pressed", "true");
+  const box = make("div", "", "welcome");
+  if (!saved.length) box.append(make("p", t("noChats")));
+  box.append(...saved.map((item) => makeButton(item[0].content.slice(0, 60), () => switchChat(item))));
+  $("messages").replaceChildren(box);
+}
+$("new-chat").onclick = () => switchChat([]);
+$("old-chats").onclick = () => ($("old-chats").getAttribute("aria-pressed") === "true" ? showChat() : showOldChats());
+
 function showChat() {
   if (busy) return;
+  $("old-chats").setAttribute("aria-pressed", "false");
   $("messages").replaceChildren();
   if (!chat.length) {
     const box = make("div", "", "welcome");
@@ -373,6 +400,11 @@ async function sendQuestion(question) {
   links = [];
   stopSpeaking();
   $("send").disabled = true;
+  if ($("old-chats").getAttribute("aria-pressed") === "true") {
+    $("old-chats").setAttribute("aria-pressed", "false");
+    $("messages").replaceChildren();
+    chat.forEach(({ role, content }) => addMessage(content, role));
+  }
   $("messages").querySelector(".welcome")?.remove();
   addMessage(question, "user");
   const status = addMessage(t("thinking"), "status");

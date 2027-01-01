@@ -85,6 +85,9 @@ export const WORDS = {
   facebookHelp: ["Faqat Facebook sahifasi (Page), shaxsiy profil emas. Meta'dan olingan foydalanuvchi token'ini kiriting. U shu telefonda saqlanadi.", "Только страница Facebook (Page), не личный профиль. Введите токен пользователя от Meta. Он хранится на этом телефоне.", "Facebook Pages only, not personal profiles. Enter a Meta user token. It stays on this phone."],
   telegramHelp: ["@BotFather'da bot oching va token'ini kiriting. Faqat botga yozilgan xabarlar ko'rinadi, shaxsiy chatlaringiz emas.", "Создайте бота в @BotFather и введите его токен. Видны только сообщения боту, не ваши личные чаты.", "Create a bot in @BotFather and enter its token. Only messages to the bot are visible, not your private chats."],
   linkedinHelp: ["Faqat post joylaydi. LinkedIn token'ini kiriting. U shu telefonda saqlanadi va joylashda Zukkobek serveridan o'tadi (server saqlamaydi).", "Только публикация постов. Введите токен LinkedIn. Он хранится на телефоне и при публикации проходит через сервер Zukkobek (не сохраняется).", "Posting only. Enter a LinkedIn token. It stays on this phone and passes through the Zukkobek server when posting (not stored)."],
+  newChat: ["+ Yangi suhbat", "+ Новый чат", "+ New chat"],
+  oldChats: ["Suhbatlar", "Чаты", "Chats"],
+  noChats: ["Hali eski suhbat yo'q.", "Старых чатов пока нет.", "No earlier chats yet."],
   clearChat: ["Suhbatni o'chirish", "Удалить чат", "Delete chat"],
   clearKey: ["Kalitni o'chirish", "Удалить ключ", "Delete key"],
   // Xatolar: nomi core.js dagi AgentError kodi bilan bir xil

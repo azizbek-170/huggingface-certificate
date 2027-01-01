@@ -26,6 +26,10 @@
 
 <main>
   <section id="chat">
+    <div id="chat-bar">
+      <button type="button" id="new-chat" data-t="newChat"></button>
+      <button type="button" id="old-chats" data-t="oldChats" aria-pressed="false"></button>
+    </div>
     <div id="messages" aria-live="polite"></div>
     <form id="ask">
       <textarea id="question" rows="1" maxlength="4000" data-hint="askHint" enterkeyhint="send"></textarea>
